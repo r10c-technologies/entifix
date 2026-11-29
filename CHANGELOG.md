@@ -1,3 +1,13 @@
+## 0.23.20 (2026-11-29)
+
+### 🚀 Features
+
+- **core:** a member declares where it is drawn and the unit it counts in ([#350](https://github.com/r10c-technologies/entifix/pull/350))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.19 (2026-11-27)
 
 ### 🩹 Fixes
