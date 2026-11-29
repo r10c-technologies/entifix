@@ -9,7 +9,9 @@ import {
   type EntityLinkSerialization,
   type EnumTone,
   EnumTones,
+  type MemberDisplay,
   type MemberReference,
+  type MemberUnit,
   MetaAccessor,
   MetaAccessorType,
   type MoneyFormat,
@@ -93,10 +95,16 @@ export interface EntityFieldDescriptor {
   references?: MemberReference;
   /**
    * `'none'`: the member travels with the record and is never shown — a form
-   * keeps it in its draft without a field, a table without a column. Today
-   * only a `revision` member presents as nothing.
+   * keeps it in its draft without a field, a table without a column. A
+   * `revision` member always presents as nothing, and any member declaring
+   * `display: 'none'` does too.
+   *
+   * `'whenSet'`: the member is shown while it holds a value; a record being
+   * read leaves it out while it is empty.
    */
-  presentation?: 'none';
+  presentation?: MemberDisplay;
+  /** The unit a `number` member counts in, printed beside it. */
+  unit?: MemberUnit;
 }
 
 /** Types whose values are scalars a user can meaningfully sort/filter on. */
@@ -409,6 +417,14 @@ function assertScaled(metaAccessor: MetaAccessor, type: MetaAccessorType) {
   }
 }
 
+/** A unit is printed beside a number, so only a `number` may count in one. */
+function assertUnit(metaAccessor: MetaAccessor, type: MetaAccessorType) {
+  if (metaAccessor.unit === undefined || type === 'number') return;
+  throw new Error(
+    `"${String(metaAccessor.name)}" is a ${type} and declares unit — only a number is printed with one.`,
+  );
+}
+
 /** A count's noun belongs to a composition: no other member is shown as one. */
 function assertCountLabel(metaAccessor: MetaAccessor, type: MetaAccessorType) {
   if (metaAccessor.countLabelKey === undefined || type === 'composition')
@@ -554,6 +570,7 @@ function toDescriptor(
   assertScaled(metaAccessor, type);
   assertEnumTones(metaAccessor, type);
   assertCountLabel(metaAccessor, type);
+  assertUnit(metaAccessor, type);
   assertMinWidth(metaAccessor);
   assertUniqueType(metaAccessor, type);
   const child = type === 'composition' ? metaAccessor.childType?.() : undefined;
@@ -604,7 +621,12 @@ function toDescriptor(
       ? {}
       : { autocomplete: metaAccessor.autocomplete }),
     parent: metaAccessor.parent ?? false,
-    ...(type === 'revision' ? { presentation: 'none' as const } : {}),
+    ...(type === 'revision'
+      ? { presentation: 'none' as const }
+      : metaAccessor.display === undefined
+        ? {}
+        : { presentation: metaAccessor.display }),
+    ...(metaAccessor.unit === undefined ? {} : { unit: metaAccessor.unit }),
     ...(metaAccessor.references === undefined
       ? {}
       : { references: metaAccessor.references }),

@@ -100,6 +100,30 @@ export interface MetaAccessorOptions {
    */
   countLabelKey?: string;
   /**
+   * Where a screen draws this member, without touching what travels: unlike
+   * {@link hidden}, the member still serializes both ways.
+   *
+   * - `'none'` — never drawn: no field in a form or a detail, no column in a
+   *   table. For a member a record carries for the machine — a storage key, a
+   *   digest, an id another member already names.
+   * - `'whenSet'` — drawn while it holds a value; a detail being read leaves it
+   *   out while it is empty, rather than printing a dash. For a member a
+   *   record's later states fill in (a guide once dispatched, a refusal once
+   *   refused). A form being edited still offers it.
+   *
+   * Undeclared, a member is always drawn. Presentation only.
+   */
+  display?: MemberDisplay;
+  /**
+   * The unit this `number` member counts in, which a screen prints beside it in
+   * the reader's locale: `'percent'` reads `12 %`, `'byte'` reads `57,8 kB`,
+   * scaled to the largest unit that keeps it above one. With a fixed
+   * {@link scaled} scale, the scaled decimal is what carries the unit — a rate
+   * in basis points is `{ scaled: { scale: 2 }, unit: 'percent' }`. Legal only
+   * on a `number`. Presentation only.
+   */
+  unit?: MemberUnit;
+  /**
    * The tone each value reads in where it is shown as a status: `success`,
    * `warning`, `danger`, `info` or `neutral`. Legal only on an `enum` member,
    * and every key must be one of its {@link enumValues}; a value left out reads
@@ -274,6 +298,12 @@ export interface MemberReference {
 }
 
 /** The part a member plays on a record's card. */
+export const MemberDisplays = ['none', 'whenSet'] as const;
+export type MemberDisplay = (typeof MemberDisplays)[number];
+
+export const MemberUnits = ['percent', 'byte'] as const;
+export type MemberUnit = (typeof MemberUnits)[number];
+
 export type CardRole = 'title' | 'subtitle' | 'badge' | 'meta' | 'hidden';
 
 /**
@@ -324,6 +354,8 @@ export class MetaAccessor {
   readonly enumValues?: readonly string[];
   readonly enumLabelKey?: string;
   readonly countLabelKey?: string;
+  readonly display?: MemberDisplay;
+  readonly unit?: MemberUnit;
   readonly enumTones?: Readonly<Record<string, EnumTone>>;
   readonly linkLabelProperty?: string;
   readonly linkSearchProperty?: string;
@@ -365,6 +397,8 @@ export class MetaAccessor {
     this.enumValues = options?.enumValues;
     this.enumLabelKey = options?.enumLabelKey;
     this.countLabelKey = options?.countLabelKey;
+    this.display = options?.display;
+    this.unit = options?.unit;
     this.enumTones = options?.enumTones;
     this.linkLabelProperty = options?.linkLabelProperty;
     this.linkSearchProperty = options?.linkSearchProperty;

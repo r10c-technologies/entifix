@@ -48,3 +48,32 @@ export const ByType: Story = {
     </dl>
   ),
 };
+
+/** A number in the unit it counts in: a rate in basis points, a file's size. */
+export const InUnit: Story = {
+  render: () => (
+    <dl className="grid grid-cols-2 gap-xs">
+      <dt>VAT rate</dt>
+      <dd>
+        <CellValue
+          value={1200}
+          descriptor={{
+            ...descriptor('rate', 'VAT rate', 'number'),
+            scaled: { scale: 2 },
+            unit: 'percent',
+          }}
+        />
+      </dd>
+      <dt>Receipt size</dt>
+      <dd>
+        <CellValue
+          value={57839}
+          descriptor={{
+            ...descriptor('size', 'Receipt size', 'number'),
+            unit: 'byte',
+          }}
+        />
+      </dd>
+    </dl>
+  ),
+};

@@ -91,7 +91,11 @@ export function EntityDetailGrid({
     () =>
       descriptor.childType === undefined
         ? []
-        : editableChildColumns(describeChildColumns(descriptor.childType)),
+        : // A member declared `display: 'none'` stays in the row's draft — the
+          // grid never drops a key it was handed — and gets no column.
+          editableChildColumns(
+            describeChildColumns(descriptor.childType),
+          ).filter(column => column.presentation !== 'none'),
     [descriptor.childType],
   );
   const columns = useLocalizedDescriptors(described);
