@@ -659,6 +659,39 @@ describe('describeEntityColumns money', () => {
       );
     });
 
+    it('carries where a member is drawn, apart from whether it travels', () => {
+      const Drawn = tonedEntity('drawn', { type: 'string', display: 'none' });
+      expect(
+        describeEntityColumns(Drawn).find(d => d.name === 'status'),
+      ).toMatchObject({ presentation: 'none' });
+
+      const Later = tonedEntity('later', { type: 'string', display: 'whenSet' });
+      expect(
+        describeEntityColumns(Later).find(d => d.name === 'status'),
+      ).toMatchObject({ presentation: 'whenSet' });
+
+      const Always = tonedEntity('always', { type: 'string' });
+      expect(
+        describeEntityColumns(Always).find(d => d.name === 'status'),
+      ).not.toHaveProperty('presentation');
+    });
+
+    it('carries a number unit, and refuses one anywhere else', () => {
+      const Rate = tonedEntity('rate', {
+        type: 'number',
+        scaled: { scale: 2 },
+        unit: 'percent',
+      });
+      expect(
+        describeEntityColumns(Rate).find(d => d.name === 'status'),
+      ).toMatchObject({ unit: 'percent', scaled: { scale: 2 } });
+
+      const Worded = tonedEntity('worded', { type: 'string', unit: 'byte' });
+      expect(() => describeEntityColumns(Worded)).toThrow(
+        /"status" is a string and declares unit/,
+      );
+    });
+
     it('refuses tones on a member that is not an enum', () => {
       const Bad = tonedEntity('toned-string', {
         type: 'string',

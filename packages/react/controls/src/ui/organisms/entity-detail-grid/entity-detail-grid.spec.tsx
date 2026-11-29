@@ -20,6 +20,7 @@ class Line {
   #unit = 'unit';
   #total = 0;
   #parts: readonly Line[] = [];
+  #digest = '';
 
   @accessor({ type: 'string', label: 'SKU' })
   get sku(): string {
@@ -52,6 +53,15 @@ class Line {
   }
   set total(value: number) {
     this.#total = value;
+  }
+
+  /** Carried for the machine: in the row's draft, never a column. */
+  @accessor({ type: 'string', label: 'Digest', display: 'none' })
+  get digest(): string {
+    return this.#digest;
+  }
+  set digest(value: string) {
+    this.#digest = value;
   }
 
   /** A nested collection: dropped, because a grid inside a grid is not built. */
@@ -143,6 +153,11 @@ describe('EntityDetailGrid', () => {
     renderGrid({ rows: [row()] });
 
     expect(screen.queryByText('Partes')).not.toBeInTheDocument();
+  });
+
+  it('draws no column for a member declared none', () => {
+    renderGrid({});
+    expect(screen.queryByText('Digest')).not.toBeInTheDocument();
   });
 
   it('names the grid after the owning member', () => {

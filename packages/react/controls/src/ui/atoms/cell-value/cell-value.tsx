@@ -1,6 +1,6 @@
 'use client';
 
-import type { Formatters, Locale } from '@entifix/core';
+import type { Formatters, Locale, MemberUnit } from '@entifix/core';
 import {
   defaultLocale,
   type Entity,
@@ -32,6 +32,7 @@ import { ScaledValue } from '../scaled/scaled-value.js';
 import { useUnitLabel } from '../scaled/use-unit-label.js';
 import { Skeleton } from '../skeleton/index.js';
 import { StatusTag } from '../status-tag/index.js';
+import { formatUnit } from './format-unit.js';
 
 /** Stand-in for an absent value, so an empty cell still reads as intentional. */
 const EMPTY = '—';
@@ -87,6 +88,8 @@ interface CellFormatting {
   readonly rowCount: (count: number) => string;
   readonly locale: Locale;
   readonly fixedScale: number | undefined;
+  /** The unit a number counts in, printed beside it. */
+  readonly unit?: MemberUnit;
 }
 
 function formatByType(
@@ -102,6 +105,13 @@ function formatByType(
       );
     case 'number':
       if (typeof value !== 'number') return String(value);
+      if (formatting.unit !== undefined)
+        return formatUnit(
+          value,
+          formatting.unit,
+          formatting.locale,
+          formatting.fixedScale,
+        );
       // Words have no record to read a unit from, so only a fixed scale can
       // be honoured here.
       return formatting.fixedScale !== undefined && Number.isSafeInteger(value)
@@ -164,6 +174,7 @@ function useCellFormatting(): (
           : translate(descriptor.countLabelKey, { count }),
       locale,
       fixedScale: descriptor.scaled?.scale,
+      unit: descriptor.unit,
     }),
     [enumLabel, formatters, locale, t, translate],
   );
@@ -318,6 +329,20 @@ export function CellValue({ value, descriptor, record }: CellValueProps) {
           unit={descriptor.money.unit}
           locale={locale}
         />
+      );
+    }
+  }
+
+  // A number in a unit reads with it, in the reader's locale: a rate as a
+  // percentage, a size in bytes. A scale fixed on the member is honoured; one
+  // that varies with the record's own unit is the scaled block's below.
+  if (descriptor.unit !== undefined && descriptor.scaled?.units === undefined) {
+    const stored = Number(value);
+    if (Number.isFinite(stored)) {
+      return (
+        <span className="whitespace-nowrap tabular-nums">
+          {formatUnit(stored, descriptor.unit, locale, descriptor.scaled?.scale)}
+        </span>
       );
     }
   }

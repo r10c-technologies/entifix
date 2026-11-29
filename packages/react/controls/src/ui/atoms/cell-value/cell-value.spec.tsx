@@ -7,12 +7,12 @@ import {
   type MetaAccessorType,
 } from '@entifix/core';
 import { makeFormatters } from '@entifix/core';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { installSpecCatalogs } from '../../../i18n/spec-support/catalogs.js';
 import { I18nProvider } from '../../../i18next/index.js';
-import { CellValue } from './cell-value.js';
+import { CellValue, useValueText } from './cell-value.js';
 
 installSpecCatalogs();
 
@@ -472,5 +472,53 @@ describe('CellValue money', () => {
       />,
     );
     expect(screen.getByText(EMPTY)).toBeInTheDocument();
+  });
+});
+
+describe('CellValue — a number in a unit', () => {
+  const inUnit = (
+    unit: EntityFieldDescriptor['unit'],
+    scaled?: EntityFieldDescriptor['scaled'],
+  ): EntityFieldDescriptor => ({
+    ...descriptor('number'),
+    unit,
+    ...(scaled === undefined ? {} : { scaled }),
+  });
+
+  it('reads a rate in basis points as a percentage, never the stored number', () => {
+    render(
+      <CellValue value={1250} descriptor={inUnit('percent', { scale: 2 })} />,
+    );
+    const cell = screen.getByText(/^12,5\s?%$/);
+    expect(cell.textContent).not.toMatch(/1250/);
+    expect(cell.className).toContain('tabular-nums');
+  });
+
+  it('reads a size in the largest unit that keeps it at least one', () => {
+    render(<CellValue value={57839} descriptor={inUnit('byte')} />);
+    expect(screen.getByText(/^57,8\skB$/)).toBeInTheDocument();
+  });
+
+  it('keeps a small size in bytes, as a whole number', () => {
+    render(<CellValue value={512} descriptor={inUnit('byte')} />);
+    expect(screen.getByText(/^512\sB$/)).toBeInTheDocument();
+  });
+
+  it('leaves text it cannot read as a number as the text it is', () => {
+    render(<CellValue value="pending" descriptor={inUnit('percent')} />);
+    expect(screen.getByText('pending')).toBeInTheDocument();
+  });
+
+  it('leaves a value that is not a number to the placeholder', () => {
+    render(<CellValue value={undefined} descriptor={inUnit('percent')} />);
+    expect(screen.getByText(EMPTY)).toBeInTheDocument();
+  });
+
+  it('reads the same words where a value is text, not an element', () => {
+    const { result } = renderHook(() => useValueText());
+    expect(result.current(1200, inUnit('percent', { scale: 2 }))).toMatch(
+      /^12\s?%$/,
+    );
+    expect(result.current(2_500_000, inUnit('byte'))).toMatch(/^2,5\sMB$/);
   });
 });

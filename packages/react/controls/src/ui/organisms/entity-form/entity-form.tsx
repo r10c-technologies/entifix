@@ -465,7 +465,18 @@ export function EntityForm<TEntity extends Entity>({
   // A real form while editing, so Enter in a field saves; an embedded one
   // belongs to its host's flow, and a caller who may not write has no Save.
   const asForm = editing && !embedded && may('write');
-  const rows = fields.map(field => (
+  // A member drawn only once set is left out of a record being read while it
+  // is empty: an order awaiting payment is not thirty dashes. A custom read
+  // display decides for itself.
+  const shown = editing
+    ? fields
+    : fields.filter(
+        field =>
+          field.presentation !== 'whenSet' ||
+          field.readRender !== undefined ||
+          !isUnset((entity as Record<string, unknown> | undefined)?.[field.name]),
+      );
+  const rows = shown.map(field => (
     <FieldRow
       key={field.name}
       field={field}
@@ -727,6 +738,16 @@ export function EntityForm<TEntity extends Entity>({
 
       {verbs.dialog}
     </Card>
+  );
+}
+
+/** Nothing to read: no value, an empty text, or an empty collection. */
+function isUnset(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === '' ||
+    (Array.isArray(value) && value.length === 0)
   );
 }
 
