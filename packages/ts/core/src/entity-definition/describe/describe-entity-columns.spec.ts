@@ -665,7 +665,10 @@ describe('describeEntityColumns money', () => {
         describeEntityColumns(Drawn).find(d => d.name === 'status'),
       ).toMatchObject({ presentation: 'none' });
 
-      const Later = tonedEntity('later', { type: 'string', display: 'whenSet' });
+      const Later = tonedEntity('later', {
+        type: 'string',
+        display: 'whenSet',
+      });
       expect(
         describeEntityColumns(Later).find(d => d.name === 'status'),
       ).toMatchObject({ presentation: 'whenSet' });

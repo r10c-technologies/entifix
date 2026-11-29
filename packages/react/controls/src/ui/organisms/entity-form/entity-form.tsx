@@ -474,7 +474,9 @@ export function EntityForm<TEntity extends Entity>({
         field =>
           field.presentation !== 'whenSet' ||
           field.readRender !== undefined ||
-          !isUnset((entity as Record<string, unknown> | undefined)?.[field.name]),
+          !isUnset(
+            (entity as Record<string, unknown> | undefined)?.[field.name],
+          ),
       );
   const rows = shown.map(field => (
     <FieldRow

@@ -341,7 +341,12 @@ export function CellValue({ value, descriptor, record }: CellValueProps) {
     if (Number.isFinite(stored)) {
       return (
         <span className="whitespace-nowrap tabular-nums">
-          {formatUnit(stored, descriptor.unit, locale, descriptor.scaled?.scale)}
+          {formatUnit(
+            stored,
+            descriptor.unit,
+            locale,
+            descriptor.scaled?.scale,
+          )}
         </span>
       );
     }
