@@ -1,3 +1,13 @@
+## 0.23.21 (2026-11-30)
+
+### 🚀 Features
+
+- a form draws supplied field descriptors, and the flow-status table survives a racing boot ([#354](https://github.com/r10c-technologies/entifix/pull/354))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.20 (2026-11-29)
 
 ### 🚀 Features
