@@ -86,8 +86,7 @@ export interface EntityFormDescriptorSource {
 }
 
 export type UseEntityFormOptions<TEntity extends Entity> = (
-  | EntityFormConstructorSource<TEntity>
-  | EntityFormDescriptorSource
+  EntityFormConstructorSource<TEntity> | EntityFormDescriptorSource
 ) &
   UseEntityFormCommonOptions;
 

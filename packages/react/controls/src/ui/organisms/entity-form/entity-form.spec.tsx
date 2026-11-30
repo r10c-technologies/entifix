@@ -240,12 +240,18 @@ describe('a form of supplied descriptors', () => {
   // A characteristic a specification version declares is a field no accessor
   // declares: the form draws the caller's descriptors instead of the class's.
   const characteristics = describeFields([
-    { name: 'threadSize', type: 'enum', label: 'Rosca', required: true, enumValues: ['M6', 'M8'] },
+    {
+      name: 'threadSize',
+      type: 'enum',
+      label: 'Rosca',
+      required: true,
+      enumValues: ['M6', 'M8'],
+    },
     { name: 'length', type: 'number', label: 'Largo (mm)' },
     { name: 'galvanized', type: 'boolean', label: 'Galvanizado' },
   ]);
 
-  it('draws only those fields, editable, and none of the class\'s', async () => {
+  it("draws only those fields, editable, and none of the class's", async () => {
     const user = userEvent.setup();
     const onChange = vi.fn();
     render(

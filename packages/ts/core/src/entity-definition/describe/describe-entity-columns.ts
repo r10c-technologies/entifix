@@ -136,7 +136,6 @@ export const COLLECTION_TYPES: readonly MetaAccessorType[] = [
   'scalarCollection',
 ];
 
-
 /**
  * Best-effort type for accessors that did not declare one. Entities are not
  * required to annotate every member, so a sample row keeps a bare `@accessor()`

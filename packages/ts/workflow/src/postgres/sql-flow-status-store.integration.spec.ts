@@ -20,7 +20,9 @@ if (url === undefined || url === '')
   );
 
 const runtime = ManagedRuntime.make(
-  PgClient.layer({ url: Redacted.make(url) }) as Layer.Layer<SqlClient.SqlClient>,
+  PgClient.layer({
+    url: Redacted.make(url),
+  }) as Layer.Layer<SqlClient.SqlClient>,
 );
 afterAll(() => runtime.dispose());
 
@@ -28,8 +30,9 @@ describe('ensureFlowStatusTable run by several replicas at once', () => {
   it('creates the table once, and every replica boots', async () => {
     for (let round = 0; round < 5; round += 1) {
       await runtime.runPromise(
-        Effect.flatMap(SqlClient.SqlClient, sql =>
-          sql`DROP TABLE IF EXISTS entifix_flow_status`,
+        Effect.flatMap(
+          SqlClient.SqlClient,
+          sql => sql`DROP TABLE IF EXISTS entifix_flow_status`,
         ),
       );
 
