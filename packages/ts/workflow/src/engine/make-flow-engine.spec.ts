@@ -67,6 +67,8 @@ const engineOver = async (
     readonly workflowEngine?: Layer.Layer<WorkflowEngine.WorkflowEngine>;
     /** Counts the drains a host's outbox would run, when given. */
     readonly drains?: { count: number };
+    /** The breaker's dials, over a window that never trips. */
+    readonly breaker?: Parameters<typeof InMemoryCircuitBreakerLayer>[0];
   } = {},
 ) => {
   const store = makeInMemoryFlowStatusStore();
@@ -81,7 +83,9 @@ const engineOver = async (
       Layer.provideMerge(
         Layer.mergeAll(
           options.workflowEngine ?? WorkflowEngine.layerMemory,
-          InMemoryCircuitBreakerLayer({ dials: { minimumCalls: 100 } }),
+          InMemoryCircuitBreakerLayer(
+            options.breaker ?? { dials: { minimumCalls: 100 } },
+          ),
           InMemoryBulkheadLayer(),
           InMemoryRetryBudgetLayer(),
           Layer.succeed(FlowStatusStoreTag, store),
@@ -255,6 +259,134 @@ describe('the slip interpreter', () => {
 
     expect(outbox.entries.at(-1)?.event.name).toBe('flow.suspended');
     expect(await suspensions()).toBe(before + 1);
+  });
+
+  describe('past the commit point, from grammar 3', () => {
+    const v3 = (steps: readonly StepSpec[]): Slip => ({
+      ...slipOf(steps),
+      slipVersion: 3,
+    });
+    const eventsOf = (outbox: {
+      entries: readonly { event: { name: string } }[];
+    }) => outbox.entries.map(entry => entry.event.name);
+
+    // The breaker trips on the step's own failures and stays open for longer
+    // than one resume wait; the flow must wait it out and finish, rather than
+    // stop at `suspended` with nothing left to wake it.
+    it('resumes a step an open breaker refused once the breaker half-opens', async () => {
+      let calls = 0;
+      const { engine, outbox } = await engineOver(
+        (step, kind) =>
+          Effect.suspend(() => {
+            if (step.step !== 'settle' || kind !== 'action') return Effect.void;
+            calls += 1;
+            return calls <= 2 ? Effect.fail(new Unavailable({})) : Effect.void;
+          }),
+        {
+          breaker: {
+            dials: {
+              minimumCalls: 2,
+              failureRateThreshold: 0.5,
+              waitInOpenMs: 60,
+            },
+          },
+          dials: { resumeAfterMs: 25, stepBoundMs: 1_000 },
+        },
+      );
+      await start(engine, v3(['take', 'settle']));
+
+      const status = await Effect.runPromise(
+        engine.status('flow-x').pipe(
+          Effect.repeat({
+            until: current => current.state === 'completed',
+            schedule: Schedule.spaced('10 millis'),
+            times: 300,
+          }),
+        ),
+      );
+      expect(status.state).toBe('completed');
+      expect(eventsOf(outbox)).toEqual([
+        'flow.started',
+        'flow.suspended',
+        'flow.completed',
+      ]);
+      // Dispatched again only after the breaker let a probe through.
+      expect(calls).toBe(3);
+    });
+
+    it('strands once its bound is spent, naming the failure', async () => {
+      const { engine, outbox } = await engineOver(
+        (step, kind) =>
+          step.step === 'settle' && kind === 'action'
+            ? Effect.fail(new Unavailable({}))
+            : Effect.void,
+        { dials: { resumeAfterMs: 5, stepBoundMs: 15 } },
+      );
+      await start(engine, v3(['take', 'settle']));
+
+      const status = await Effect.runPromise(
+        engine.status('flow-x').pipe(
+          Effect.repeat({
+            until: current => current.state === 'stranded',
+            schedule: Schedule.spaced('10 millis'),
+            times: 300,
+          }),
+        ),
+      );
+      expect(status).toMatchObject({ state: 'stranded', step: 'settle' });
+      expect(eventsOf(outbox)).toEqual([
+        'flow.started',
+        'flow.suspended',
+        'flow.stranded',
+      ]);
+      expect(outbox.entries.at(-1)?.event).toMatchObject({
+        data: { step: 'settle', failure: { code: 'unavailable' } },
+      });
+    });
+
+    it('strands at once on a defect, naming no failure', async () => {
+      const { engine, outbox } = await engineOver(
+        (step, kind) =>
+          step.step === 'settle' && kind === 'action'
+            ? Effect.die('a bug')
+            : Effect.void,
+        { dials: { resumeAfterMs: 5, stepBoundMs: 1_000 } },
+      );
+      await start(engine, v3(['take', 'settle']));
+
+      expect(await settled(engine)).toMatchObject({
+        state: 'stranded',
+        step: 'settle',
+      });
+      expect(outbox.entries.at(-1)?.event).toMatchObject({
+        name: 'flow.stranded',
+        data: { step: 'settle' },
+      });
+      expect(
+        (outbox.entries.at(-1)?.event.data as { failure?: unknown }).failure,
+      ).toBeUndefined();
+    });
+
+    it('strands at once on a business refusal, which waiting does not change', async () => {
+      let calls = 0;
+      const { engine, outbox } = await engineOver(
+        (step, kind) =>
+          Effect.suspend(() => {
+            if (step.step !== 'settle' || kind !== 'action') return Effect.void;
+            calls += 1;
+            return Effect.fail(new Declined({}));
+          }),
+        { dials: { resumeAfterMs: 5, stepBoundMs: 1_000 } },
+      );
+      await start(engine, v3(['take', 'settle']));
+
+      expect(await settled(engine)).toMatchObject({
+        state: 'stranded',
+        step: 'settle',
+      });
+      expect(eventsOf(outbox)).toEqual(['flow.started', 'flow.stranded']);
+      expect(calls).toBe(1);
+    });
   });
 
   it('stops failed, at the step, when an undoing itself fails', async () => {

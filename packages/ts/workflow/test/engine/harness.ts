@@ -190,6 +190,10 @@ export const chaosWorld = async (
       flowId,
     );
 
+  /** Raises a flag the participant reads, as a dependency coming back would. */
+  const raise = (flag: string) =>
+    query(sql, 'INSERT INTO chaos_flags (flag) VALUES ($1)', flag);
+
   /** Steps whose effect was applied more than once — what dedup must prevent. */
   const duplicatedEffects = async (flowId: string) =>
     (
@@ -208,6 +212,7 @@ export const chaosWorld = async (
     control,
     status,
     calls,
+    raise,
     duplicatedEffects,
     runners: () => runners.map(runner => runner.name),
     logs: () =>
@@ -249,8 +254,12 @@ export const step = (
   ...(parameters === undefined ? {} : { parameters }),
 });
 
-export const slipOf = (flowId: string, steps: readonly SlipStep[]): Slip => ({
-  slipVersion: 1,
+export const slipOf = (
+  flowId: string,
+  steps: readonly SlipStep[],
+  slipVersion: Slip['slipVersion'] = 1,
+): Slip => ({
+  slipVersion,
   flowId,
   recipe: 'chaos',
   stages: [{ name: 'main', steps }],

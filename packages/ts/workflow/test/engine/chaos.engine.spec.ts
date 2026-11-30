@@ -167,6 +167,35 @@ describe('the cluster engine on two runners over Postgres', () => {
   );
 
   it(
+    'rolls a suspended step forward after every runner was killed while it waited',
+    async () => {
+      const chaos = await open();
+      await chaos.control('a', '/start', {
+        slip: slipOf(
+          'rolled',
+          [step('take'), step('settle', { chaos: 'down-until-raised' })],
+          3,
+        ),
+        key: 'k-rolled',
+      });
+      await settled(chaos, 'rolled', 'suspended');
+      // Both runners die while the step waits on its durable clock, and the
+      // flow is left with no process holding it.
+      await chaos.kill('a');
+      await chaos.kill('b');
+      await chaos.start('a');
+      await chaos.start('b');
+      await chaos.raise('recover:rolled');
+
+      await settled(chaos, 'rolled', 'completed');
+      const settles = of(await chaos.calls('rolled'), 'settle');
+      expect(settles.length).toBeGreaterThan(1);
+      expect(await chaos.duplicatedEffects('rolled')).toEqual([]);
+    },
+    CASE_MS,
+  );
+
+  it(
     'resumes a flow after every runner was killed and started again',
     async () => {
       const chaos = await open();

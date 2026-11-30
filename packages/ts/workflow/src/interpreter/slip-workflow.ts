@@ -30,7 +30,6 @@ import {
   Exit,
   Metric,
   Option,
-  Schedule,
   Schema,
   SchemaTransformation,
 } from 'effect';
@@ -124,8 +123,20 @@ export class FlowWaitTimedOut extends Failure.timeout<FlowWaitTimedOut>()(
 export interface FlowDials {
   /** One attempt at a call. */
   readonly attemptTimeoutMs: number;
-  /** Every attempt at a step together, retries included. */
+  /** One run of a step: every attempt together, retries included. */
   readonly stepTimeoutMs: number;
+  /**
+   * Past the commit point, how long a step keeps being dispatched again after
+   * a technical failure before the flow strands (grammar 3). Counted in
+   * waits of `resumeAfterMs`, so a replay walks the same number of them.
+   */
+  readonly stepBoundMs: number;
+  /**
+   * Past the commit point, how long a suspended step waits on a durable clock
+   * before it is dispatched again — no shorter than the participant's breaker
+   * stays open, or the next run only meets the same open breaker.
+   */
+  readonly resumeAfterMs: number;
   /** Segments of one stage run at once. */
   readonly concurrency: number;
 }
@@ -133,8 +144,27 @@ export interface FlowDials {
 export const DEFAULT_FLOW_DIALS: FlowDials = {
   attemptTimeoutMs: 10_000,
   stepTimeoutMs: 60_000,
+  stepBoundMs: 300_000,
+  resumeAfterMs: 10_000,
   concurrency: 4,
 };
+
+/**
+ * How many times a step suspended past the commit point is dispatched again
+ * before the flow strands: the waits that fit in its bound, and at least one.
+ */
+export const resumesWithin = (
+  dials: Pick<FlowDials, 'stepBoundMs' | 'resumeAfterMs'>,
+): number =>
+  Math.max(1, Math.floor(dials.stepBoundMs / Math.max(1, dials.resumeAfterMs)));
+
+/**
+ * Whether waiting can fix a failure past the commit point: a technical one —
+ * a breaker open, a bulkhead full, a timeout, a participant down — can; a
+ * business refusal, or a protocol failure, which is a bug, cannot.
+ */
+const waitingCanFix = (failure: EntifixFailure): boolean =>
+  Failure.isFamily('technical')(failure) && failure.category !== 'protocol';
 
 /** What the interpreter runs a slip with: the catalog, who announces, the dials. */
 export interface InterpreterOptions {
@@ -143,7 +173,7 @@ export interface InterpreterOptions {
   readonly source: string;
   readonly dials?: Partial<FlowDials>;
   /**
-   * One participant's own attempt and step bounds, over `dials` — the same
+   * One participant's own attempt, step and resume bounds, over `dials` — the same
    * shape the breaker's `dialsFor` and the bulkhead's `permitsFor` take, so a
    * participant's dials are one row set however many guards read them.
    */
@@ -167,21 +197,18 @@ export class InterpreterOptionsTag extends Context.Service<
  * ([ADR 0016](../../../../../docs/adr/0016-a-flow-engine-port-and-a-durable-workflow-adapter.md)).
  * The execution id derives from the key, so the same key is the same flow.
  *
- * A flow suspended past its commit point is resumed on the retry schedule:
- * a participant that comes back gets the step again, idempotently.
+ * Under grammars 1 and 2, a failure past the commit point fails the run and
+ * leaves the record `suspended`; nothing dispatches the step again. Grammar 3
+ * rolls forward inside the walk instead — a durable clock, then the step
+ * again — and strands when its bound runs out.
  */
 export const SlipWorkflow = Workflow.make('entifix/slip', {
   payload: { key: Schema.String, slip: Slip },
   idempotencyKey: payload => payload.key,
   success: FlowOutcome,
-  // Its failure is what suspends it past the commit point; it is never the
-  // flow's result.
+  // Grammars 1 and 2 end a run with a failure past the commit point; it is
+  // never the flow's result.
   error: JournaledFailure,
-  // Doubling from a second, never more than a minute apart.
-  suspendedRetrySchedule: Schedule.min([
-    Schedule.exponential('1 second'),
-    Schedule.spaced('1 minute'),
-  ]),
 });
 
 /** The durable wait a `wait` step parks on, addressed by the step's name. */
@@ -228,8 +255,12 @@ const groupsOf = (steps: readonly SlipStep[]): readonly SlipStep[][] => {
  * - Before and at the commit point, a failure — a breaker already open
  *   included, which fails fast — compensates what succeeded, in reverse, and
  *   the flow ends `compensated`.
- * - After it, a failure suspends the flow at that step: the money is taken,
- *   so the flow rolls forward when the participant comes back, never back.
+ * - After it, the money is taken, so the flow rolls forward, never back.
+ *   Under grammar 3 a technical failure suspends the step, a durable clock
+ *   waits `resumeAfterMs`, and the step is dispatched again under the same
+ *   idempotency key, until it answers or `stepBoundMs` is spent and the flow
+ *   strands; a business refusal strands it at once. Under grammars 1 and 2 a
+ *   failure there ends the run with the record left `suspended`.
  * - A `wait` step parks the flow on a durable deferred its signal completes,
  *   raced with a durable clock when it names `timeoutMs`; it may name a
  *   `correlation`, so a sender that knows the order rather than the flow can
@@ -246,6 +277,11 @@ const groupsOf = (steps: readonly SlipStep[]): readonly SlipStep[][] => {
 interface Grammar {
   /** Whether a wait past the commit point announces `flow.waiting` (v2). */
   readonly announcesCommittedWaits: boolean;
+  /**
+   * Whether a step that fails past the commit point is dispatched again on a
+   * durable clock, and the flow strands when that stops helping (v3).
+   */
+  readonly rollsForward: boolean;
 }
 
 const walkSlip = (slip: Slip, grammar: Grammar) =>
@@ -369,9 +405,18 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           );
       });
 
-    const call = (step: SlipStep, kind: 'action' | 'compensation') =>
+    const call = (
+      step: SlipStep,
+      kind: 'action' | 'compensation',
+      resume = 0,
+    ) =>
       Activity.make({
-        name: `${step.step}:${kind}`,
+        // A step dispatched again past the commit point is a new Activity, so
+        // a replay reads each run's own answer rather than the first failure.
+        name:
+          resume === 0
+            ? `${step.step}:${kind}`
+            : `${step.step}:${kind}#${String(resume)}`,
         // Whatever the participant answered, as JSON — `undefined` included,
         // which a journal cannot otherwise hold.
         success: JsonBody,
@@ -464,6 +509,66 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
         });
       });
 
+    const pastCommit = (step: SlipStep) =>
+      commitPoint !== -1 && steps.indexOf(step) > commitPoint;
+
+    /**
+     * A step past the commit point under grammar 3: a technical failure
+     * suspends it, a durable clock waits, and it is dispatched again — the
+     * participant answers the same idempotency key — until it answers or its
+     * bound runs out, when the flow strands. A business refusal strands at
+     * once, since waiting does not change an answer.
+     */
+    const rollForward = (step: SlipStep) =>
+      Effect.gen(function* () {
+        const key = step.participant ?? 'participant';
+        const bounds = { ...dials, ...options.dialsFor?.(key) };
+        const resumes = resumesWithin(bounds);
+        for (let resume = 0; ; resume++) {
+          const exit = yield* Effect.exit(call(step, 'action', resume));
+          if (Exit.isSuccess(exit)) {
+            if (resume > 0)
+              yield* record(`status:${step.step}:resumed`, {
+                state: 'running',
+                step: step.step,
+              });
+            return { answer: exit.value } as const;
+          }
+          const failure = Cause.findErrorOption(exit.cause);
+          // No typed failure — a defect, which is a bug that waiting does
+          // not fix — strands as a refusal does, with nothing to name.
+          if (
+            Option.isNone(failure) ||
+            !waitingCanFix(failure.value) ||
+            resume >= resumes
+          ) {
+            stranded = step;
+            return {
+              stranded: Option.getOrUndefined(failure),
+            } as const;
+          }
+          if (resume === 0) {
+            yield* record(`status:${step.step}:suspended`, {
+              state: 'suspended',
+              step: step.step,
+            });
+            yield* announce(
+              'flow.suspended',
+              step.step,
+              ordinalOf(step),
+              failure.value,
+            );
+          }
+          yield* DurableClock.sleep({
+            name: `resume:${step.step}#${String(resume + 1)}`,
+            duration: bounds.resumeAfterMs,
+          });
+        }
+      });
+
+    /** Why the flow stranded, when a step's failure is what stranded it. */
+    let strandedBy: EntifixFailure | undefined;
+
     /** One step, its failure tagged with where it happened. */
     const run = (step: SlipStep) =>
       Effect.gen(function* () {
@@ -489,6 +594,15 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           state: 'running',
           step: step.step,
         });
+        if (grammar.rollsForward && pastCommit(step)) {
+          const rolled = yield* rollForward(step);
+          if ('stranded' in rolled) {
+            strandedBy = rolled.stranded;
+            return;
+          }
+          bindings.record(step, catalog.get(step.ref), rolled.answer);
+          return;
+        }
         const answer = yield* call(step, 'action').pipe(
           Effect.mapError((failure): StepFailed => ({ step, failure })),
         );
@@ -522,7 +636,12 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           state: 'stranded',
           step: stranded.step,
         });
-        yield* announce('flow.stranded', stranded.step, ordinalOf(stranded));
+        yield* announce(
+          'flow.stranded',
+          stranded.step,
+          ordinalOf(stranded),
+          strandedBy,
+        );
         return 'stranded' as const;
       }
 
@@ -575,8 +694,12 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
  * recorded command sequence.
  */
 const INTERPRETERS = {
-  1: (slip: Slip) => walkSlip(slip, { announcesCommittedWaits: false }),
-  2: (slip: Slip) => walkSlip(slip, { announcesCommittedWaits: true }),
+  1: (slip: Slip) =>
+    walkSlip(slip, { announcesCommittedWaits: false, rollsForward: false }),
+  2: (slip: Slip) =>
+    walkSlip(slip, { announcesCommittedWaits: true, rollsForward: false }),
+  3: (slip: Slip) =>
+    walkSlip(slip, { announcesCommittedWaits: true, rollsForward: true }),
 } as const satisfies Record<Slip['slipVersion'], (slip: Slip) => unknown>;
 
 /** Every `slipVersion` the interpreter walks — each must have a journal. */
