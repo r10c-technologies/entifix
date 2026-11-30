@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-28
+- Revised: 2026-11-30 — a flow past its commit point waits an open breaker out on a durable clock and is dispatched again; nothing resumed it before (#356, ADR 0016)
 - Area: platform
 - Read when: a failing dependency drags down its callers, a consumer quarantines messages during an outage, sizing how many concurrent calls a participant may take, or about to write a breaker or a semaphore by hand
 
@@ -73,7 +74,11 @@ and a paused gauge per queue.
   [ADR 0016](0016-a-flow-engine-port-and-a-durable-workflow-adapter.md) wraps
   every Activity call in the breaker, the bulkhead and the budget, so a flow
   before its commit point fails fast and compensates, and a flow after it
-  suspends rather than hammering a dependency that is down.
+  suspends rather than hammering a dependency that is down: it waits on a
+  durable clock and is dispatched again, and the breaker, read lazily, lets
+  that call through as a half-open probe once its wait in open has passed. The
+  breaker has no timer or transition hook, so a flow is woken by its own clock,
+  never by the breaker.
 - The engines are per process. A fleet-wide breaker would need shared state and
   a store on the hot path; per-process state converges within a window and
   costs nothing.

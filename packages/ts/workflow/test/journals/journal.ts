@@ -20,6 +20,7 @@ import { Effect, Layer, ManagedRuntime, Schedule, Tracer } from 'effect';
 import { WorkflowEngine } from 'effect/workflow';
 
 import { FlowEngineLayer } from '../../src/engine/make-flow-engine.js';
+import type { FlowDials } from '../../src/interpreter/slip-workflow.js';
 import {
   FlowStatusStoreTag,
   makeInMemoryFlowStatusStore,
@@ -42,6 +43,13 @@ export interface JournalCase {
   readonly slip: Slip;
   /** `<step>:<kind>` to how the call fails; anything unlisted succeeds. */
   readonly refusals?: Readonly<Record<string, 'declined' | 'unavailable'>>;
+  /**
+   * `<step>:<kind>` to how many calls fail `unavailable` before the
+   * participant answers — a participant that comes back.
+   */
+  readonly recovers?: Readonly<Record<string, number>>;
+  /** The flow's dials for this case, over the recorder's. */
+  readonly dials?: Partial<FlowDials>;
   /** Waits signalled, by step, once the flow parks on them. */
   readonly signals?: Readonly<Record<string, unknown>>;
   readonly commands: readonly string[];
@@ -100,21 +108,25 @@ const recordingTracer = (commands: string[]): Tracer.Tracer =>
  * as an Activity of its own.
  */
 const ACTIVITY =
-  /^(status:|announce:|DurableClock\/|.+:(action|compensation)$)/;
+  /^(status:|announce:|DurableClock\/|.+:(action|compensation)(#\d+)?$)/;
 
 /**
  * The flow at rest: finished, suspended, or parked on a wait the case
  * signals. A wait it does not signal is watched until its clock ends it.
+ * From grammar 3 a suspended step is waiting to be dispatched again, so
+ * `suspended` is not at rest there.
  */
 const settled = (
   engine: FlowEngine,
   flowId: string,
   signalled: (step: string | undefined) => boolean,
+  rollsForward: boolean,
 ) =>
   engine.status(flowId).pipe(
     Effect.repeat({
       until: status =>
         status.state !== 'running' &&
+        !(rollsForward && status.state === 'suspended') &&
         (status.state !== 'waiting' || signalled(status.step)),
       schedule: Schedule.spaced('5 millis'),
       times: 400,
@@ -126,13 +138,14 @@ export const recordCommands = async (
   journalCase: Omit<JournalCase, 'commands'>,
 ): Promise<readonly string[]> => {
   const commands: string[] = [];
+  const calls = new Map<string, number>();
   const runtime = ManagedRuntime.make(
     FlowEngineLayer({
       catalog: flowEngineContractCatalog,
       source: 'journal',
       // One segment at a time, so the sequence is one order rather than an
       // interleaving.
-      dials: { concurrency: 1 },
+      dials: { concurrency: 1, ...journalCase.dials },
     }).pipe(
       Layer.provideMerge(
         Layer.mergeAll(
@@ -145,7 +158,12 @@ export const recordCommands = async (
           Layer.succeed(OutboxTag, makeInMemoryOutbox()),
           Layer.succeed(ParticipantClientTag, {
             call: ({ step, kind }) => {
-              const refusal = journalCase.refusals?.[`${step.step}:${kind}`];
+              const called = `${step.step}:${kind}`;
+              const failing = journalCase.recovers?.[called] ?? 0;
+              const made = (calls.get(called) ?? 0) + 1;
+              calls.set(called, made);
+              if (made <= failing) return Effect.fail(new Unavailable({}));
+              const refusal = journalCase.refusals?.[called];
               if (refusal === 'declined') return Effect.fail(new Declined({}));
               if (refusal === 'unavailable')
                 return Effect.fail(new Unavailable({}));
@@ -168,7 +186,12 @@ export const recordCommands = async (
           journalCase.signals?.[step] !== undefined &&
           !sent.has(step);
         for (;;) {
-          const status = yield* settled(engine, flowId, pending);
+          const status = yield* settled(
+            engine,
+            flowId,
+            pending,
+            journalCase.slip.slipVersion >= 3,
+          );
           if (status.state !== 'waiting' || !pending(status.step)) return;
           const step = status.step as string;
           sent.add(step);

@@ -8,6 +8,7 @@ import { createServer } from 'node:http';
 import { NodeCrypto } from '@effect/platform-node';
 import { PgClient } from '@effect/sql-pg';
 import { defineCatalog, defineFragment } from '@entifix/business/flow';
+import { Unavailable } from '@entifix/core';
 import {
   ensureSqlTransactionTables,
   makeSqlOutbox,
@@ -86,6 +87,13 @@ const participant = sql => ({
       yield* sql`
         INSERT INTO chaos_calls (flow_id, step, kind, key, runner)
         VALUES (${flowId}, ${step.step}, ${kind}, ${key}, ${RUNNER})`;
+      // Down until the suite raises `recover:<flowId>`: a participant that is
+      // away for a while past the commit point, then comes back.
+      if (chaos === 'down-until-raised') {
+        const recovered = yield* sql`
+          SELECT flag FROM chaos_flags WHERE flag = ${`recover:${flowId}`}`;
+        if (recovered.length === 0) return { down: true };
+      }
       // Hangs the first delivery, so the suite can kill whoever holds it.
       if (
         chaos === 'block-first' &&
@@ -107,7 +115,14 @@ const participant = sql => ({
         return yield* Effect.never;
       }
       return { id: `${step.step}-1` };
-    }).pipe(Effect.orDie),
+    }).pipe(
+      Effect.orDie,
+      Effect.flatMap(answer =>
+        answer.down === true
+          ? Effect.fail(new Unavailable({}))
+          : Effect.succeed(answer),
+      ),
+    ),
 });
 
 const database = PgClient.layer({ url: Redacted.make(PG_URL) });
@@ -137,7 +152,14 @@ const runtime = ManagedRuntime.make(
       catalog,
       source: 'chaos',
       // A blocked call is ended by killing its runner, never by a bound.
-      dials: { attemptTimeoutMs: 600_000, stepTimeoutMs: 600_000 },
+      dials: {
+        attemptTimeoutMs: 600_000,
+        stepTimeoutMs: 600_000,
+        // A suspended step comes round again quickly, and is never stranded
+        // inside a case.
+        resumeAfterMs: 300,
+        stepBoundMs: 600_000,
+      },
       // Past any run of the suite: nothing it starts is purged under it.
       journalRetention: '1 day',
     },

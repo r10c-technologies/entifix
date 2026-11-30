@@ -6,6 +6,7 @@
 - Revised: 2026-10-29 — step bounds are overridable per participant (`dialsFor`), and journaled states are counted
 - Revised: 2026-11-04 — a step may be guarded on a wait's outcome, a wait's timeout answers an outcome or strands the flow, and `signalCorrelated` resolves the wait from the correlation and the outcomes it declares
 - Revised: 2026-11-04 — slip grammar 2: a wait past the commit point announces `flow.waiting`, so a caller whose write landed at the pivot is not held pending while the flow waits days for someone else; grammar-1 flows finish under grammar 1
+- Revised: 2026-11-30 — slip grammar 3: a step that fails past the commit point rolls forward on a durable clock and strands when its bound is spent. As first written, `SuspendOnFailure` and `suspendedRetrySchedule` were said to resume it; neither ever ran (the option was provided to the step rather than read from the workflow, and a detached start never reads the schedule), so a suspended flow stayed suspended with nothing to wake it (#356)
 - Area: adapters
 - Read when: running a multi-step flow, deciding where a flow survives its process dying, adding a wait, a child flow or a join to a flow, bumping the `effect` pin, or about to import `effect/workflow` or `effect/cluster`
 
@@ -73,12 +74,30 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   undoes only the calls that succeeded. The walk is explicit rather than
   `Workflow.withCompensation`, because a failing undoing has to stop the flow
   `failed` at that step, and a finalizer cannot say which step it was.
-- **At and after the commit point**, a step runs under `SuspendOnFailure` with a
-  `suspendedRetrySchedule`. A step is bounded per attempt and as a whole; past
-  the whole-step bound the flow strands with `flow.suspended` and alerts. Both
-  bounds are dials with a host default, and `dialsFor(participant)` overrides
-  them per participant — a payment provider and a stock ledger do not answer on
-  the same clock, and one bound for both is wrong for at least one of them.
+- **After the commit point** the flow rolls forward, never back, and it does
+  so inside the walk rather than through the engine's suspension (grammar 3).
+  A technical failure — a breaker open, a bulkhead full, a timeout, a
+  participant down — records `suspended` and announces `flow.suspended` once;
+  a `DurableClock` waits `resumeAfterMs`, and the step is dispatched again as
+  a new Activity, `<step>:action#<n>`, under the same participant idempotency
+  key, so a replay reads each run's own answer instead of the first failure.
+  When it answers, the record says `running` again and the walk goes on. When
+  `stepBoundMs` is spent — counted as the `resumeAfterMs` waits that fit in it,
+  so a replay walks the same number — the flow strands: `stranded`,
+  `flow.stranded` carrying the last failure, and a person decides. A business
+  refusal or a defect there strands at once, since waiting does not change an
+  answer. The engine's own `SuspendOnFailure` is not used: it needs an
+  explicit `resume`, and a resumed run would replay the journaled failure.
+  Grammars 1 and 2 keep the walk their flows were journaled under, which ends
+  a run failing past the commit point with the record left `suspended`.
+- **Bounds.** A step is bounded per attempt (`attemptTimeoutMs`), per run
+  (`stepTimeoutMs`, retries included) and, past the commit point, as a whole
+  (`stepBoundMs`, with `resumeAfterMs` between runs). Every bound is a dial with
+  a host default, and `dialsFor(participant)` overrides them per participant —
+  a payment provider and a stock ledger do not answer on the same clock, and
+  one bound for both is wrong for at least one of them. `resumeAfterMs` should
+  be no shorter than the participant's breaker stays open, or the next run
+  meets the same open breaker.
 - **Waits** are a `DurableDeferred`, addressable through `signal` or, by the
   step's `correlation` parameter, through `signalCorrelated`. A wait that names
   a timeout races the deferred with `DurableClock.sleep` through
@@ -98,7 +117,7 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   it: the flow ends `stranded`, announces `flow.stranded` and is never retried,
   because nothing left in it can act on its own and the next move is a
   person's. A wait naming neither fails as before, which past the commit point
-  suspends it.
+  is a technical failure and rolls forward like any step's (grammar 3).
 - **A correlated signal finds its wait.** Parking records the wait's step and
   outcomes beside its correlation, so `signalCorrelated` needs no step name. No
   flow parked under the correlation is `FlowNotFound` — retryable, since a
