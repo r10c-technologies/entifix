@@ -42,6 +42,21 @@ export interface EntityFormField<
 export interface EntityFormProps<TEntity extends Entity> {
   /** Metadata source. Fields, labels and types derive from its accessors. */
   entityConstructor: EntityConstructor<TEntity>;
+  /**
+   * The fields to draw, supplied rather than derived from the constructor's
+   * accessors — for a form whose fields are business data, such as the
+   * characteristics a specification version declares. The constructor still
+   * names the record: its noun, its label and what a clone copies. Each
+   * descriptor is drawn and read like a derived one, so its `name` is the draft
+   * key and the member read display reads from `entity`.
+   *
+   * entifix learns nothing about where the descriptors came from, and a class
+   * synthesized at runtime to carry them stays the rejected alternative: it
+   * would make every consumer of the metadata a reader of the caller's data.
+   * Pair it with `useEntityForm({ descriptors })`, which validates the same
+   * list.
+   */
+  descriptors?: readonly EntityFieldDescriptor[];
   /** The record being viewed/edited. The read display and, in a wrapper, the
    *  initial draft both come from it; omit for a create form. */
   entity?: TEntity;

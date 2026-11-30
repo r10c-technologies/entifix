@@ -9,7 +9,7 @@ import {
   EntityLink,
   type EntityLinkSource,
 } from '@entifix/core';
-import { makeFormatters } from '@entifix/core';
+import { describeFields, makeFormatters } from '@entifix/core';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode, useState } from 'react';
@@ -233,6 +233,53 @@ describe('an embedded form', () => {
 
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeInTheDocument();
     expect(screen.getByRole('heading')).toBeInTheDocument();
+  });
+});
+
+describe('a form of supplied descriptors', () => {
+  // A characteristic a specification version declares is a field no accessor
+  // declares: the form draws the caller's descriptors instead of the class's.
+  const characteristics = describeFields([
+    { name: 'threadSize', type: 'enum', label: 'Rosca', required: true, enumValues: ['M6', 'M8'] },
+    { name: 'length', type: 'number', label: 'Largo (mm)' },
+    { name: 'galvanized', type: 'boolean', label: 'Galvanizado' },
+  ]);
+
+  it('draws only those fields, editable, and none of the class\'s', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <EntityForm<Gadget>
+        entityConstructor={Gadget}
+        descriptors={characteristics}
+        mode="edit"
+        embedded
+        values={{ threadSize: '', length: '', galvanized: 'false' }}
+        onFieldChange={onChange}
+      />,
+    );
+
+    expect(screen.queryByLabelText(/Code/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Rosca/)).toBeRequired();
+    await user.type(screen.getByLabelText(/Largo/), '5');
+    expect(onChange).toHaveBeenCalledWith('length', '5');
+    await user.selectOptions(screen.getByLabelText(/Rosca/), 'M8');
+    expect(onChange).toHaveBeenCalledWith('threadSize', 'M8');
+  });
+
+  it('reads each value from the record it is given', () => {
+    render(
+      <EntityForm<Gadget>
+        entityConstructor={Gadget}
+        descriptors={characteristics}
+        entity={{ threadSize: 'M6', length: 50 } as unknown as Gadget}
+        mode="read"
+        embedded
+      />,
+    );
+
+    expect(screen.getByText('M6')).toBeInTheDocument();
+    expect(screen.getByText('50')).toBeInTheDocument();
   });
 });
 

@@ -3,6 +3,7 @@
 import {
   describeEntityColumns,
   type Entity,
+  type EntityConstructor,
   type EntityDraft,
   type EntityFieldDescriptor,
   type EntityLinkSelection,
@@ -52,6 +53,7 @@ import type {
  */
 export function useEntityForm<TEntity extends Entity>({
   entityConstructor,
+  descriptors: supplied,
   entity,
   draft,
   fields,
@@ -64,14 +66,22 @@ export function useEntityForm<TEntity extends Entity>({
   // — which every wizard step does, since its field set is part of its own
   // declaration rather than something worth hoisting.
   const scope = fields?.join(',');
+  // Supplied descriptors are taken as they are, keyed on their identity: a
+  // caller deriving them from data memoizes the derivation, as it would any
+  // value a hook keys on.
   const descriptors = useMemo(() => {
-    const described = describeEntityColumns(entityConstructor, entity);
+    const described =
+      supplied ??
+      describeEntityColumns(
+        entityConstructor as EntityConstructor<TEntity>,
+        entity as TEntity | undefined,
+      );
     return scope === undefined
       ? described
       : described.filter(descriptor =>
           scope.split(',').includes(descriptor.name),
         );
-  }, [entityConstructor, entity, scope]);
+  }, [supplied, entityConstructor, entity, scope]);
   // A persisted draft is layered over the seed, never substituted for it: the
   // entity decides which members exist, the draft only decides their values.
   // See `restoreEntityDraft` for what a straight substitution costs.
@@ -90,7 +100,10 @@ export function useEntityForm<TEntity extends Entity>({
   // label lookup and a save keeps whatever embedded shape it arrived in. Seeded
   // once, like the draft — a caller that loads late keys the form by record id.
   const [links, setLinks] = useState<EntityLinkSelection>(() =>
-    seedEntityLinkSelection(descriptors, entity),
+    // A supplied field list names no relation an entity's links could hold.
+    supplied === undefined
+      ? seedEntityLinkSelection(descriptors, entity as TEntity | undefined)
+      : {},
   );
 
   // Built from the caller's translator: this package holds no catalog, and a
