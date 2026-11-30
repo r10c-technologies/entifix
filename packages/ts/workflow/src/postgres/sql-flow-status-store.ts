@@ -41,11 +41,26 @@ const recordOf = (row: FlowStatusRow): FlowRecord => ({
 const fault = (error: unknown) => translateSqlError(error);
 
 /**
+ * The advisory lock the table creation holds, so two replicas booting against
+ * one empty database create the table one after the other.
+ */
+export const FLOW_STATUS_TABLE_LOCK = 'entifix:flow-status-table';
+
+/**
  * Creates the flow status table if it is missing, and adds a column a table
  * created by an earlier release lacks. Idempotent.
+ *
+ * ⚠️ **Serialized, because `IF NOT EXISTS` is not.** Every replica builds this
+ * layer at boot — a service's HTTP process and its runner among them — and two
+ * sessions can both see the table missing, so the second `CREATE` failed on a
+ * catalog index (`23505`, read as `DuplicateKey`) and that replica died. The
+ * DDL runs in one transaction behind a transaction-scoped advisory lock, as
+ * `ensureSqlTransactionTables` does: the second caller waits for the first to
+ * commit, then finds the table there.
  */
 export const ensureFlowStatusTable = (sql: SqlClient.SqlClient) =>
   Effect.gen(function* () {
+    yield* sql`SELECT pg_advisory_xact_lock(hashtext(${FLOW_STATUS_TABLE_LOCK}))`;
     yield* sql`
       CREATE TABLE IF NOT EXISTS entifix_flow_status (
         flow_id text PRIMARY KEY,
@@ -71,7 +86,7 @@ export const ensureFlowStatusTable = (sql: SqlClient.SqlClient) =>
     yield* sql`
       CREATE INDEX IF NOT EXISTS entifix_flow_status_terminal_at
         ON entifix_flow_status (terminal_at) WHERE purged_at IS NULL`;
-  }).pipe(Effect.mapError(fault));
+  }).pipe(sql.withTransaction, Effect.mapError(fault));
 
 /**
  * The flow status store over SQL, beside the workflow engine's own tables. A

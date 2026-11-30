@@ -17,6 +17,7 @@ import {
   type MoneyFormat,
   type ScaledFormat,
 } from '../meta-entities/meta-accessor/index.js';
+import { humanize } from './humanize.js';
 
 /**
  * A displayable member of an entity, resolved from its accessor metadata. This
@@ -134,16 +135,6 @@ export const COLLECTION_TYPES: readonly MetaAccessorType[] = [
   'composition',
   'scalarCollection',
 ];
-
-/** `productCode` / `product-code` / `product_code` → `Product Code`. */
-function humanize(name: string): string {
-  return name
-    .replace(/[-_]+/g, ' ')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^./, first => first.toUpperCase());
-}
 
 /**
  * Best-effort type for accessors that did not declare one. Entities are not

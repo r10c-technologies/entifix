@@ -1,5 +1,6 @@
 import {
   accessor,
+  describeFields,
   type Entity,
   entity,
   type EntityId,
@@ -373,4 +374,54 @@ export const FrozenRecord: Story = {
 /** The same record in a state it may be saved in: an ordinary edit form. */
 export const EditableInItsState: Story = {
   render: () => <FrozenDemo code="SPR-001" />,
+};
+
+/** Fields that are business data — what a specification version declares. */
+const CHARACTERISTICS = describeFields([
+  {
+    name: 'threadSize',
+    type: 'enum',
+    label: 'Thread',
+    required: true,
+    enumValues: ['M6', 'M8', 'M10'],
+  },
+  { name: 'length', type: 'number', label: 'Length (mm)' },
+  { name: 'galvanized', type: 'boolean', label: 'Galvanized' },
+]);
+
+function SuppliedDemo() {
+  const [values, setValues] = useState<Record<string, string>>({
+    threadSize: 'M8',
+    length: '50',
+    galvanized: 'true',
+  });
+  return (
+    <EntityForm<StoryGadget>
+      entityConstructor={StoryGadget}
+      descriptors={CHARACTERISTICS}
+      values={values}
+      mode="edit"
+      embedded
+      onFieldChange={(name, value) =>
+        setValues(current => ({ ...current, [name]: String(value) }))
+      }
+    />
+  );
+}
+
+/**
+ * The fields come from the caller rather than from the class: the form draws
+ * and labels them exactly as it draws accessors, and the record's own fields
+ * are not drawn at all.
+ */
+export const SuppliedDescriptors: Story = {
+  render: () => <SuppliedDemo />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByLabelText(/Thread/)).toBeRequired();
+    await expect(canvas.queryByLabelText(/Code/)).toBeNull();
+    await userEvent.clear(canvas.getByLabelText(/Length/));
+    await userEvent.type(canvas.getByLabelText(/Length/), '75');
+    await expect(canvas.getByLabelText(/Length/)).toHaveValue(75);
+  },
 };

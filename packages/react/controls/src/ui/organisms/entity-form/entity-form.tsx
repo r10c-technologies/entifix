@@ -126,6 +126,7 @@ const PRIMARY_SHORTCUT = 'Mod+Enter';
 
 export function EntityForm<TEntity extends Entity>({
   entityConstructor,
+  descriptors,
   entity,
   values,
   onFieldChange,
@@ -166,9 +167,10 @@ export function EntityForm<TEntity extends Entity>({
   // a property of the caller, which is why that half arrives as `metadata`.
   // A member that presents as nothing (a `revision`) stays in the draft and is
   // never drawn.
-  const columnDescriptors = describeEntityColumns(
-    entityConstructor,
-    entity,
+  // Supplied descriptors replace the derived ones and pass the same filter, so
+  // a form of business-data fields behaves as a form of accessors does.
+  const columnDescriptors = (
+    descriptors ?? describeEntityColumns(entityConstructor, entity)
   ).filter(descriptor => descriptor.presentation !== 'none') as Array<
     EntityFormField<TEntity>
   >;

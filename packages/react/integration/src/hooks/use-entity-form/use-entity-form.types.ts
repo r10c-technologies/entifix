@@ -3,6 +3,7 @@ import type {
   EntityConstructor,
   EntityDraft,
   EntityDraftValue,
+  EntityFieldDescriptor,
   EntityLinkSelection,
   StandardSchemaV1,
 } from '@entifix/core';
@@ -59,9 +60,37 @@ export interface EntityDraftStore {
   clear(): void;
 }
 
-export interface UseEntityFormOptions<TEntity extends Entity> {
+/** The form's fields, derived from a decorated class's accessors. */
+export interface EntityFormConstructorSource<TEntity extends Entity> {
   /** Metadata source; fields and their validation rules derive from it. */
   entityConstructor: EntityConstructor<TEntity>;
+  /** The record being edited; seeds the initial draft. Omit to create. */
+  entity?: TEntity;
+  descriptors?: never;
+}
+
+/**
+ * The form's fields, supplied by the caller — for fields that are business
+ * data rather than accessors, such as the characteristics a specification
+ * version declares. Seeding, coercion and validation read the list exactly as
+ * they read derived descriptors; `EntityForm`'s `descriptors` draws it.
+ */
+export interface EntityFormDescriptorSource {
+  descriptors: readonly EntityFieldDescriptor[];
+  /**
+   * The values being edited, keyed by descriptor `name`; seeds the initial
+   * draft. Omit to start empty.
+   */
+  entity?: Readonly<Record<string, unknown>>;
+  entityConstructor?: never;
+}
+
+export type UseEntityFormOptions<TEntity extends Entity> = (
+  EntityFormConstructorSource<TEntity> | EntityFormDescriptorSource
+) &
+  UseEntityFormCommonOptions;
+
+export interface UseEntityFormCommonOptions {
   /**
    * Resolves a catalog key in the reader's language: the form's validation
    * sentences, a field's `labelKey`, and a schema issue's message, which is
@@ -71,8 +100,6 @@ export interface UseEntityFormOptions<TEntity extends Entity> {
    * package is what a host passes.
    */
   translateKey: TranslateKey;
-  /** The record being edited; seeds the initial draft. Omit to create. */
-  entity?: TEntity;
   /**
    * Where to persist this form's draft, so a half-finished edit survives a
    * refresh. Omit and the form is ephemeral — which is what a plain route wants,
