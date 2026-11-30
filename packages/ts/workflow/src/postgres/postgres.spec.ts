@@ -10,6 +10,7 @@ import { FlowStatusStoreTag } from '../status/flow-status-store.js';
 import { SingleRunnerFlowEngineLayer } from './single-runner.js';
 import {
   ensureFlowStatusTable,
+  FLOW_STATUS_TABLE_LOCK,
   makeSqlFlowStatusStore,
   SqlFlowStatusStoreLayer,
 } from './sql-flow-status-store.js';
@@ -180,22 +181,21 @@ describe('the SQL flow status store', () => {
       ),
     );
 
-    expect(fake.executions[0]?.sql).toContain(
+    // One transaction behind its own advisory lock, so two replicas booting
+    // together create the table one after the other.
+    const statements = fake.executions.map(({ sql: text }) => text);
+    expect(statements[0]).toBe('BEGIN');
+    expect(statements[1]).toContain('pg_advisory_xact_lock');
+    expect(fake.executions[1]?.params).toEqual([FLOW_STATUS_TABLE_LOCK]);
+    expect(statements[2]).toContain(
       'CREATE TABLE IF NOT EXISTS entifix_flow_status',
     );
     // A table an earlier release created gains the columns it lacks.
-    expect(fake.executions[1]?.sql).toContain(
-      'ADD COLUMN IF NOT EXISTS accepts',
-    );
-    expect(fake.executions[2]?.sql).toContain(
-      'ADD COLUMN IF NOT EXISTS terminal_at',
-    );
-    expect(fake.executions[3]?.sql).toContain(
-      'ADD COLUMN IF NOT EXISTS purged_at',
-    );
-    expect(fake.executions[4]?.sql).toContain(
-      'entifix_flow_status_terminal_at',
-    );
+    expect(statements[3]).toContain('ADD COLUMN IF NOT EXISTS accepts');
+    expect(statements[4]).toContain('ADD COLUMN IF NOT EXISTS terminal_at');
+    expect(statements[5]).toContain('ADD COLUMN IF NOT EXISTS purged_at');
+    expect(statements[6]).toContain('entifix_flow_status_terminal_at');
+    expect(statements[7]).toBe('COMMIT');
   });
 });
 
