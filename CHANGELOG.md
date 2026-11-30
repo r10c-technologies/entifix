@@ -1,3 +1,13 @@
+## 0.23.22 (2026-11-30)
+
+### 🚀 Features
+
+- **workflow:** a step that fails past the commit point rolls forward until it answers or strands ([#357](https://github.com/r10c-technologies/entifix/pull/357))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.21 (2026-11-30)
 
 ### 🚀 Features
