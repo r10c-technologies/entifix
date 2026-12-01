@@ -1,3 +1,13 @@
+## 0.23.23 (2026-12-01)
+
+### 🚀 Features
+
+- @entifix/swap, and a theme that ships no Effect ([#359](https://github.com/r10c-technologies/entifix/pull/359))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.22 (2026-11-30)
 
 ### 🚀 Features
