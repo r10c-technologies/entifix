@@ -26,10 +26,7 @@ import {
   status,
 } from './commands.js';
 import type { RunOptions, SwapContext } from './context.js';
-import {
-  fingerprintOf,
-  syncedEntifixPackages,
-} from './markers.js';
+import { fingerprintOf, syncedEntifixPackages } from './markers.js';
 
 interface Ran {
   readonly command: string;

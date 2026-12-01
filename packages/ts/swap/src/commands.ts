@@ -61,13 +61,17 @@ export async function checkout(ctx: SwapContext): Promise<number> {
     { cwd: ctx.root },
   );
   if (ignored === undefined) {
-    ctx.err(`entifix-swap checkout: ${dir} is not gitignored here — add it to .gitignore first`);
+    ctx.err(
+      `entifix-swap checkout: ${dir} is not gitignored here — add it to .gitignore first`,
+    );
     return 1;
   }
 
   if (existsSync(path)) {
     if (!isCheckout(path)) {
-      ctx.err(`entifix-swap checkout: ${dir} exists but is not an entifix checkout — move it aside`);
+      ctx.err(
+        `entifix-swap checkout: ${dir} exists but is not an entifix checkout — move it aside`,
+      );
       return 1;
     }
     const branch = ctx.read('git', ['rev-parse', '--abbrev-ref', 'HEAD'], {
@@ -76,7 +80,9 @@ export async function checkout(ctx: SwapContext): Promise<number> {
     const commit = ctx.read('git', ['rev-parse', '--short', 'HEAD'], {
       cwd: path,
     });
-    ctx.out(`entifix-swap checkout: ${dir} already present, on ${String(branch)} @ ${String(commit)}`);
+    ctx.out(
+      `entifix-swap checkout: ${dir} already present, on ${String(branch)} @ ${String(commit)}`,
+    );
   } else {
     const ref = ctx.env['ENTIFIX_REF'];
     const cloned = await ctx.run(
@@ -123,7 +129,9 @@ export async function local(
   const dir = cloneDir(ctx);
   const path = resolve(ctx.root, dir);
   if (!isCheckout(path)) {
-    ctx.err(`entifix-swap local: no entifix checkout at ${dir} — run \`entifix-swap checkout\` first`);
+    ctx.err(
+      `entifix-swap local: no entifix checkout at ${dir} — run \`entifix-swap checkout\` first`,
+    );
     return 1;
   }
 
@@ -145,7 +153,9 @@ export async function local(
     reloader.tick,
     options.pollMs ?? Number(ctx.env['ENTIFIX_RELOAD_POLL_MS'] ?? 1000),
   );
-  ctx.out('entifix-swap: watching synced versions — a sync restarts the services that run it.');
+  ctx.out(
+    'entifix-swap: watching synced versions — a sync restarts the services that run it.',
+  );
   try {
     return await ctx.run(
       'pnpm',
@@ -172,7 +182,9 @@ export async function registry(ctx: SwapContext): Promise<number> {
     );
   });
   if (failed !== 0) return failed;
-  ctx.out(`Restored ${String(restored)} synced entifix entries to the release.`);
+  ctx.out(
+    `Restored ${String(restored)} synced entifix entries to the release.`,
+  );
   if (wasSynced.length > 0) {
     const services = servicesToRestart(
       workspaceManifests(ctx.root),

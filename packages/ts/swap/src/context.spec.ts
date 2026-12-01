@@ -27,9 +27,9 @@ const node = process.execPath;
 
 describe('readCommand', () => {
   it('answers the trimmed output', () => {
-    expect(
-      readCommand(node, ['-e', 'console.log(" hi ")'], { cwd: dir }),
-    ).toBe('hi');
+    expect(readCommand(node, ['-e', 'console.log(" hi ")'], { cwd: dir })).toBe(
+      'hi',
+    );
   });
 
   it('answers undefined when the command fails', () => {
@@ -41,9 +41,9 @@ describe('readCommand', () => {
 
 describe('runCommand', () => {
   it('resolves the exit code', async () => {
-    expect(await runCommand(node, ['-e', 'process.exit(3)'], { cwd: dir })).toBe(
-      3,
-    );
+    expect(
+      await runCommand(node, ['-e', 'process.exit(3)'], { cwd: dir }),
+    ).toBe(3);
     expect(await runCommand(node, ['-e', ''], { cwd: dir })).toBe(0);
   });
 
@@ -76,7 +76,9 @@ describe('repositoryRoot', () => {
 describe('processContext', () => {
   it('writes to the process streams', () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
-    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const error = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
     const write = vi
       .spyOn(process.stdout, 'write')
       .mockImplementation(() => true);

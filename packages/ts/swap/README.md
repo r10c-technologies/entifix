@@ -3,13 +3,13 @@
 Run a consumer of `@entifix/*` against a local entifix checkout before it is
 released, and put the release back. One command, `entifix-swap`:
 
-| Command                    | Does                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `entifix-swap checkout`    | clones entifix into `.entifix/` if it is missing, then `pnpm install` inside it                        |
-| `entifix-swap local`       | runs entifix's `dev-sync` from that clone: build, copy over the release, rebuild on every save         |
-| `entifix-swap registry`    | deletes the synced copies and relinks the release, in a few seconds                                    |
-| `entifix-swap status`      | the release, or which packages are synced and from which entifix commit                                |
-| `entifix-swap guard`       | refuses a commit while a synced copy is installed; `ENTIFIX_DEV_SYNC_OK=1` lets one through            |
+| Command                    | Does                                                                                                |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `entifix-swap checkout`    | clones entifix into `.entifix/` if it is missing, then `pnpm install` inside it                     |
+| `entifix-swap local`       | runs entifix's `dev-sync` from that clone: build, copy over the release, rebuild on every save      |
+| `entifix-swap registry`    | deletes the synced copies and relinks the release, in a few seconds                                 |
+| `entifix-swap status`      | the release, or which packages are synced and from which entifix commit                             |
+| `entifix-swap guard`       | refuses a commit while a synced copy is installed; `ENTIFIX_DEV_SYNC_OK=1` lets one through         |
 | `entifix-swap fingerprint` | the Nx runtime input that keeps a synced build out of the task cache; prints nothing on the release |
 
 It is how an entifix change is proven in an application **before** it is

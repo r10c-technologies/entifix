@@ -89,7 +89,8 @@ export function syncedEntifixEntries(root: string): string[] {
         'package.json',
       );
       return (
-        existsSync(manifest) && readManifest(manifest).entifixDevSync !== undefined
+        existsSync(manifest) &&
+        readManifest(manifest).entifixDevSync !== undefined
       );
     })
     .map(entry => join(store, entry))

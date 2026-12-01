@@ -154,9 +154,7 @@ describe('which entifix packages a change reaches', () => {
       recursive: true,
     });
     expect(entifixDependencies(root)).toEqual(
-      new Map([
-        ['@entifix/core', new Set(['@entifix/jwt', '@entifix/style'])],
-      ]),
+      new Map([['@entifix/core', new Set(['@entifix/jwt', '@entifix/style'])]]),
     );
   });
 
