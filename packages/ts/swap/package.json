@@ -1,0 +1,57 @@
+{
+  "name": "@entifix/swap",
+  "version": "0.23.22",
+  "description": "Run a consumer of @entifix/* against a local entifix checkout before it is released, refuse a commit made on top of one, keep it out of the Nx cache, and put the release back.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/r10c-technologies/entifix.git",
+    "directory": "packages/ts/swap"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "entifix-swap": "./dist/bin.js"
+  },
+  "exports": {
+    "./package.json": "./package.json",
+    ".": {
+      "@entifix/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "!**/*.tsbuildinfo",
+    "LICENSE",
+    "README.md"
+  ],
+  "nx": {
+    "tags": [
+      "tier:0"
+    ],
+    "sourceRoot": "packages/ts/swap/src",
+    "targets": {
+      "build": {
+        "executor": "@nx/js:swc",
+        "outputs": [
+          "{options.outputPath}"
+        ],
+        "options": {
+          "outputPath": "packages/ts/swap/dist",
+          "main": "packages/ts/swap/src/index.ts",
+          "tsConfig": "packages/ts/swap/tsconfig.lib.json",
+          "skipTypeCheck": true,
+          "stripLeadingPaths": true
+        }
+      }
+    }
+  }
+}

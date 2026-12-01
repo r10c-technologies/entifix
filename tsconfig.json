@@ -64,6 +64,9 @@
       "path": "./packages/ts/tooling"
     },
     {
+      "path": "./packages/ts/swap"
+    },
+    {
       "path": "./packages/ts/transactions"
     },
     {

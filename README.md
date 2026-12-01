@@ -291,8 +291,11 @@ pnpm nx test @entifix/docs-check   # links, record headers, supersession
 
 ### Developing against a consumer
 
-To see a change in an application that installs entifix before it is released,
-run the sync against that application's checkout:
+A consumer drives this from its own side with
+[`@entifix/swap`](packages/ts/swap/README.md) — its own clone, a commit guard, a
+cache input and a restore — and proves a change there before it is released
+([ADR 0036](docs/adr/0036-a-consumer-proves-an-entifix-change-before-it-is-released.md)).
+Underneath, it runs the sync against that application's checkout:
 
 ```sh
 ENTIFIX_CONSUMERS=$PWD/../r10c pnpm nx run @entifix/source:dev-sync
