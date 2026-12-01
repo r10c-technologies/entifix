@@ -360,6 +360,21 @@ describe('ThemeProvider and the server', () => {
     expect(write).toHaveBeenCalledWith('density', 'compact');
   });
 
+  it('copies a choice nowhere without a preferences provider', () => {
+    localStorage.clear();
+    const { result } = renderHook(() => useTheme(), {
+      wrapper: ({ children }: PropsWithChildren) => (
+        <ThemeProvider themes={themes}>{children}</ThemeProvider>
+      ),
+    });
+
+    act(() => result.current.setTheme('dark'));
+
+    expect(result.current.theme).toBe('dark');
+    expect(document.cookie).toContain('dark');
+    expect(localStorage.length).toBe(0);
+  });
+
   it('shrugs off a port that cannot store it', async () => {
     const store = {
       read: () => Effect.succeed(undefined),

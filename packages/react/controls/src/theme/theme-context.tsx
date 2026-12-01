@@ -1,6 +1,5 @@
 'use client';
 
-import { Effect } from 'effect';
 import {
   createContext,
   type PropsWithChildren,
@@ -11,7 +10,7 @@ import {
   useState,
 } from 'react';
 
-import { useUiPreferencesState } from '../preferences/ui-preferences-context.js';
+import { usePreferenceSink } from '../preferences/preference-sink.js';
 import { densityCookie, THEME_COOKIE } from './theme-cookie.js';
 import type {
   Density,
@@ -119,7 +118,7 @@ export function ThemeProvider({
   const [density, setDensityState] = useState<Density | undefined>(
     initialDensity ?? defaultDensity,
   );
-  const preferences = useUiPreferencesState();
+  const sink = usePreferenceSink();
 
   const isKnown = useCallback(
     (value: unknown): value is string =>
@@ -194,16 +193,16 @@ export function ThemeProvider({
       root.dataset.density = density;
   }, [density]);
 
-  // The cookie is what the next page is rendered in; the UI-preferences port
-  // gets a copy, so a host that keeps preferences server-side has them too.
+  // The cookie is what the next page is rendered in; a host that mounts a
+  // `UiPreferencesProvider` gets a copy, so preferences it keeps server-side
+  // have it too. Without one nothing else is written — and no Effect is
+  // shipped for it (see `preference-sink.ts`).
   const remember = useCallback(
     (cookie: string, key: 'theme' | 'density', value: string) => {
       writeCookie(cookie, value);
-      void Effect.runPromise(preferences.write(key, value)).catch(
-        () => undefined,
-      );
+      sink?.(key, value);
     },
-    [preferences],
+    [sink],
   );
   const setTheme = useCallback(
     (next: string) => {

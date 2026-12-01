@@ -49,6 +49,7 @@ export const PACKAGES: readonly PackageDeclaration[] = [
     dir: 'packages/ts/tooling',
     tier: 0,
   },
+  { name: '@entifix/swap', dir: 'packages/ts/swap', tier: 0 },
 
   // T1 — the entity system and the contracts a use case is written against.
   { name: '@entifix/core', dir: 'packages/ts/core', tier: 1 },

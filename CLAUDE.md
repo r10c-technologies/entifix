@@ -5,7 +5,7 @@ contradicts a reasonable default and links to where the reasoning lives. The
 [README](README.md) is the adopter's view; the
 [decision records](docs/adr/README.md) are the why.
 
-entifix is an entity framework published to npm as 24 `@entifix/*` packages on
+entifix is an entity framework published to npm as 28 `@entifix/*` packages on
 fixed versioning. It was extracted from `r10c-technologies/r10c`, which is now
 one of its consumers.
 
@@ -36,7 +36,9 @@ pnpm nx e2e @entifix/example-workspace-e2e     # hermetic journeys, a required c
 pnpm nx e2e @entifix/example-service-e2e       # mock profile; E2E_PROFILE=live needs examples/compose.yaml up
 pnpm nx run @entifix/example-minimal-e2e:e2e-live  # Postgres full stack; needs examples/compose.yaml up
 
-# Work against a consumer checkout (README → "Developing against a consumer")
+# Work against a consumer checkout (README → "Developing against a consumer").
+# A consumer drives this through @entifix/swap from its own side:
+#   pnpm run entifix:checkout | entifix:local | entifix:status | entifix:registry
 ENTIFIX_CONSUMERS=$PWD/../r10c pnpm nx run @entifix/source:dev-sync
 ENTIFIX_CONSUMERS=$PWD/../r10c pnpm nx run @entifix/source:dev-sync-reset
 ```
@@ -83,7 +85,7 @@ tests need no build. A consumer resolves `dist`.
   [ADR 0003](docs/adr/0003-releasing-without-a-credential.md).
 - **Never rename `.github/workflows/release.yml`, and never add an npm
   credential.** Every package's npm trusted-publisher claim names that file and
-  the `npm-publish` environment; renaming it breaks publishing for all 25
+  the `npm-publish` environment; renaming it breaks publishing for all 28
   silently. Releasing is merging the `chore(release): X.Y.Z` pull request that
   `release_prepare.yml` opens — it is rebuilt from `main` on every push, and a
   version change closes the old one in favour of the new.
@@ -114,7 +116,10 @@ tests need no build. A consumer resolves `dist`.
 - **A consumer sees unreleased work by copy, never by link.** A `link:` or
   `file:` specifier resolves `effect` from this repository and gives the consumer
   two copies, which breaks `Context.Service` identity without an error. Use
-  `dev-sync`.
+  `dev-sync`, which a consumer runs through `@entifix/swap` — and a change a
+  consumer needs is proven there, against the synced copy, before it is
+  released: one release per batch, never one per finding
+  ([ADR 0036](docs/adr/0036-a-consumer-proves-an-entifix-change-before-it-is-released.md)).
 - **ADRs are corrected in place when a fact goes stale.** Reasoning is
   immutable; factual claims are not. Supersede only when the decision itself no
   longer holds, and keep supersession symmetric. Every record carries
