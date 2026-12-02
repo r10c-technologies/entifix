@@ -1,3 +1,13 @@
+## 0.23.24 (2026-12-02)
+
+### 🚀 Features
+
+- **workflow:** resolve a lost answer before undoing anything, and announce a flow's ending last ([#361](https://github.com/r10c-technologies/entifix/pull/361))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.23 (2026-12-01)
 
 ### 🚀 Features
