@@ -261,11 +261,12 @@ const groupsOf = (steps: readonly SlipStep[]): readonly SlipStep[][] => {
  *   idempotency key, until it answers or `stepBoundMs` is spent and the flow
  *   strands; a business refusal strands it at once. Under grammars 1 and 2 a
  *   failure there ends the run with the record left `suspended`.
- * - Under grammar 4, a compensatable step whose call failed for a technical
- *   reason before the commit point is dispatched again under its own key
- *   until its participant says whether it landed — undone if it did, the
- *   flow stopped `failed` there if it never says — and an undoing that fails
- *   that way is tried again on a durable clock before the flow stops.
+ * - Under grammar 4, a step whose call failed for a technical reason before
+ *   or at the commit point is dispatched again under its own key on a
+ *   durable clock until its participant answers, and the walk goes on from
+ *   that answer; one that refuses is compensated as any refusal is, and one
+ *   that never answers stops the flow `failed` there, undoing nothing. An
+ *   undoing that fails that way is tried again before the flow stops.
  * - A `wait` step parks the flow on a durable deferred its signal completes,
  *   raced with a durable clock when it names `timeoutMs`; it may name a
  *   `correlation`, so a sender that knows the order rather than the flow can
@@ -288,11 +289,11 @@ interface Grammar {
    */
   readonly rollsForward: boolean;
   /**
-   * Whether a compensatable step whose call failed for a technical reason —
-   * an answer lost, a participant gone mid-call — is asked again under its
-   * own idempotency key until it says what happened, and undone if it had
-   * landed; and whether an undoing that fails that way is tried again on a
-   * durable clock before the flow stops `failed` (v4).
+   * Whether a step before or at the commit point whose call failed for a
+   * technical reason — an answer lost, a participant gone mid-call — is asked
+   * again under its own idempotency key until it answers, and the walk goes
+   * on from that answer; and whether an undoing that fails that way is tried
+   * again on a durable clock before the flow stops `failed` (v4).
    */
   readonly resolvesDoubt: boolean;
 }
@@ -678,20 +679,20 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
         const failed = Cause.findErrorOption(exit.cause);
         // The call failed with its outcome unknown: the participant may have
         // done it and lost the answer. Asked again under the same key, it says
-        // which — and what it did is undone with the rest (v4).
+        // which — and the walk goes on from its answer, so a write that landed
+        // is never undone as if it had not, nor a pivot rolled back (v4).
         if (
           grammar.resolvesDoubt &&
-          compensatable &&
           Option.isSome(failed) &&
           waitingCanFix(failed.value.failure)
         ) {
           const resolved = yield* retried(step, 'action', 1);
           if ('answered' in resolved) {
             bindings.record(step, catalog.get(step.ref), resolved.answered);
-            done.push(step);
-          } else if ('unresolved' in resolved) {
-            inDoubt = step;
+            if (compensatable) done.push(step);
+            return;
           }
+          if ('unresolved' in resolved) inDoubt = step;
         }
         return yield* Effect.failCause(exit.cause);
       });

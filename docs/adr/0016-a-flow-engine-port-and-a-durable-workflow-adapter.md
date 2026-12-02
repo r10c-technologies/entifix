@@ -7,7 +7,7 @@
 - Revised: 2026-11-04 — a step may be guarded on a wait's outcome, a wait's timeout answers an outcome or strands the flow, and `signalCorrelated` resolves the wait from the correlation and the outcomes it declares
 - Revised: 2026-11-04 — slip grammar 2: a wait past the commit point announces `flow.waiting`, so a caller whose write landed at the pivot is not held pending while the flow waits days for someone else; grammar-1 flows finish under grammar 1
 - Revised: 2026-11-30 — slip grammar 3: a step that fails past the commit point rolls forward on a durable clock and strands when its bound is spent. As first written, `SuspendOnFailure` and `suspendedRetrySchedule` were said to resume it; neither ever ran (the option was provided to the step rather than read from the workflow, and a detached start never reads the schedule), so a suspended flow stayed suspended with nothing to wake it (#356)
-- Revised: 2026-12-02 — slip grammar 4: before the commit point, a compensatable step whose call failed for a technical reason is asked again under its own key until its participant says what it did, and undone if it landed; an undoing that fails that way is tried again on a durable clock before the flow stops `failed`. Until then a lost answer was treated as nothing done, and its write stayed behind, found by r10c's live pass killing a participant mid-flow
+- Revised: 2026-12-02 — slip grammar 4: before and at the commit point, a step whose call failed for a technical reason is asked again under its own key until its participant answers, and the walk goes on from that answer; an undoing that fails that way is tried again on a durable clock before the flow stops `failed`. Until then a lost answer was treated as nothing done: a claim's write stayed behind, and a pivot that landed would have been compensated — found by r10c's live pass killing a participant mid-flow
 - Revised: 2026-12-02 — a flow's ending (`flow.stranded`, `flow.failed`) is announced at the version past every step's, as `flow.completed` always was; it shared its step's ordinal with the `flow.suspended` or `flow.waiting` before it, so a projection keeping the newest version read a stranded flow as suspended forever
 - Area: adapters
 - Read when: running a multi-step flow, deciding where a flow survives its process dying, adding a wait, a child flow or a join to a flow, bumping the `effect` pin, or about to import `effect/workflow` or `effect/cluster`
@@ -78,19 +78,21 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   `failed` at that step, and a finalizer cannot say which step it was.
 - **Doubt is resolved before anything is undone** (grammar 4). A call that
   failed for a technical reason — a timeout, a participant gone mid-call — may
-  have landed with its answer lost, and a step that is not known to have run
-  is never undone. So a compensatable step that fails that way is dispatched
-  again, after a `DurableClock` of `resumeAfterMs` (`resolve:<step>#<n>`), as
-  `<step>:action#<n>` under the same participant idempotency key: a
-  participant that did it replays its answer, and the step joins the ones to
-  undo; one that refuses had not done it. When `stepBoundMs` is spent with no
-  answer, the flow stops `failed` at that step, undoing nothing, for a person
-  to look at. An undoing that fails for a technical reason is tried again the
-  same way (`undo:<step>#<n>`, `<step>:compensation#<n>`), so a participant
-  away for a moment does not leave its write behind; only a refusal, a defect
-  or a spent bound stops the flow `failed`. A participant's action therefore
-  has to be idempotent on its key, which every step already was. Grammars 1
-  to 3 keep the walk their flows were journaled under.
+  have landed with its answer lost; undoing what ran before it would then
+  leave its write behind, and a pivot that landed would be rolled back with
+  the money taken. So before and at the commit point such a step is
+  dispatched again, after a `DurableClock` of `resumeAfterMs`
+  (`resolve:<step>#<n>`), as `<step>:action#<n>` under the same participant
+  idempotency key, until it answers: a participant that did it replays its
+  answer, and the walk goes on from it as if it had come the first time. A
+  refusal is compensated as any refusal is. When `stepBoundMs` is spent with
+  no answer, the flow stops `failed` at that step, undoing nothing, for a
+  person to look at. An undoing that fails for a technical reason is tried
+  again the same way (`undo:<step>#<n>`, `<step>:compensation#<n>`), so a
+  participant away for a moment does not leave its write behind; only a
+  refusal, a defect or a spent bound stops the flow `failed`. A participant's
+  action therefore has to be idempotent on its key, which every step already
+  was. Grammars 1 to 3 keep the walk their flows were journaled under.
 - **After the commit point** the flow rolls forward, never back, and it does
   so inside the walk rather than through the engine's suspension (grammar 3).
   A technical failure — a breaker open, a bulkhead full, a timeout, a

@@ -490,7 +490,7 @@
       ]
     },
     {
-      "name": "an answer lost before the commit point is asked again, and undone",
+      "name": "an answer lost before the commit point is asked again, and the walk goes on from it",
       "slip": {
         "slipVersion": 4,
         "flowId": "j-doubt-landed",
@@ -523,9 +523,11 @@
         "activity hold:action#1",
         "activity DurableClock/resolve:hold#2",
         "activity hold:action#2",
+        "activity status:take:running",
+        "activity take:action",
         "activity hold:compensation",
-        "activity status:hold:compensated",
-        "activity announce:flow.failed:hold"
+        "activity status:take:compensated",
+        "activity announce:flow.failed:take"
       ],
       "recovers": {
         "hold:action": 2
@@ -729,6 +731,60 @@
       "refusals": {
         "take:action": "declined",
         "hold:compensation": "unavailable"
+      },
+      "dials": {
+        "resumeAfterMs": 1,
+        "stepBoundMs": 3
+      }
+    },
+    {
+      "name": "a pivot whose answer was lost is asked again, and the flow completes",
+      "slip": {
+        "slipVersion": 4,
+        "flowId": "j-doubt-pivot",
+        "recipe": "journal",
+        "stages": [
+          {
+            "name": "main",
+            "steps": [
+              {
+                "ref": "contract.hold@1",
+                "step": "hold",
+                "cardinality": "one"
+              },
+              {
+                "ref": "contract.take@1",
+                "step": "take",
+                "cardinality": "one"
+              },
+              {
+                "ref": "contract.settle@1",
+                "step": "settle",
+                "cardinality": "one"
+              }
+            ]
+          }
+        ],
+        "resolution": [],
+        "composedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "commands": [
+        "activity announce:flow.started:started",
+        "activity status:hold:running",
+        "activity hold:action",
+        "activity status:take:running",
+        "activity take:action",
+        "activity DurableClock/resolve:take#1",
+        "activity take:action#1",
+        "activity DurableClock/resolve:take#2",
+        "activity take:action#2",
+        "activity status:settle:running",
+        "activity settle:action",
+        "activity status:completed",
+        "activity announce:flow.completed:completed"
+      ],
+      "recovers": {
+        "take:action": 2
       },
       "dials": {
         "resumeAfterMs": 1,
