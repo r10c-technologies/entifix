@@ -697,6 +697,13 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
       });
 
     yield* announce('flow.started', 'started', 0);
+    /**
+     * The version a flow's one ending is announced at: past every step's, so
+     * a reader that keeps the newest version takes it over the `waiting` or
+     * `suspended` its last step announced first — which shared that step's
+     * ordinal, and left a stranded flow reading `suspended` forever.
+     */
+    const ending = steps.length + 1;
 
     for (const stage of slip.stages) {
       const exits = yield* Effect.forEach(
@@ -722,12 +729,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           state: 'stranded',
           step: stranded.step,
         });
-        yield* announce(
-          'flow.stranded',
-          stranded.step,
-          ordinalOf(stranded),
-          strandedBy,
-        );
+        yield* announce('flow.stranded', stranded.step, ending, strandedBy);
         return 'stranded' as const;
       }
 
@@ -742,19 +744,14 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
             state: 'failed',
             step: undone.step,
           });
-          yield* announce(
-            'flow.failed',
-            undone.step,
-            ordinalOf(undone),
-            failure,
-          );
+          yield* announce('flow.failed', undone.step, ending, failure);
           return 'failed' as const;
         }
         yield* record(`status:${step.step}:compensated`, {
           state: 'compensated',
           step: step.step,
         });
-        yield* announce('flow.failed', step.step, ordinalOf(step), failure);
+        yield* announce('flow.failed', step.step, ending, failure);
         return 'compensated' as const;
       }
 
@@ -769,7 +766,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
     }
 
     yield* record('status:completed', { state: 'completed' });
-    yield* announce('flow.completed', 'completed', steps.length + 1);
+    yield* announce('flow.completed', 'completed', ending);
     return 'completed' as const;
   });
 
