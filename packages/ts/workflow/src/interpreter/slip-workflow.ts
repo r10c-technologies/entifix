@@ -261,6 +261,11 @@ const groupsOf = (steps: readonly SlipStep[]): readonly SlipStep[][] => {
  *   idempotency key, until it answers or `stepBoundMs` is spent and the flow
  *   strands; a business refusal strands it at once. Under grammars 1 and 2 a
  *   failure there ends the run with the record left `suspended`.
+ * - Under grammar 4, a compensatable step whose call failed for a technical
+ *   reason before the commit point is dispatched again under its own key
+ *   until its participant says whether it landed — undone if it did, the
+ *   flow stopped `failed` there if it never says — and an undoing that fails
+ *   that way is tried again on a durable clock before the flow stops.
  * - A `wait` step parks the flow on a durable deferred its signal completes,
  *   raced with a durable clock when it names `timeoutMs`; it may name a
  *   `correlation`, so a sender that knows the order rather than the flow can
@@ -282,6 +287,14 @@ interface Grammar {
    * durable clock, and the flow strands when that stops helping (v3).
    */
   readonly rollsForward: boolean;
+  /**
+   * Whether a compensatable step whose call failed for a technical reason —
+   * an answer lost, a participant gone mid-call — is asked again under its
+   * own idempotency key until it says what happened, and undone if it had
+   * landed; and whether an undoing that fails that way is tried again on a
+   * durable clock before the flow stops `failed` (v4).
+   */
+  readonly resolvesDoubt: boolean;
 }
 
 const walkSlip = (slip: Slip, grammar: Grammar) =>
@@ -302,6 +315,8 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
     const skipped = new Set<string>();
     /** The wait whose timeout stranded the flow, once one has. */
     let stranded: SlipStep | undefined;
+    /** A step whose outcome its participant never told, once one is (v4). */
+    let inDoubt: SlipStep | undefined;
 
     const record = (name: string, patch: FlowRecordPatch) =>
       Activity.make({
@@ -566,6 +581,52 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
         }
       });
 
+    /**
+     * Dispatches `step` again on a durable clock while it fails for a
+     * technical reason, within its bound (v4): an action whose answer was lost
+     * replays what the participant did under the same idempotency key, and an
+     * undoing is tried until its participant is back. Answers how it ended —
+     * `answered`, `refused` with a typed failure waiting does not fix, or
+     * `unresolved` once the bound is spent.
+     */
+    const retried = (
+      step: SlipStep,
+      kind: 'action' | 'compensation',
+      first: number,
+    ) =>
+      Effect.gen(function* () {
+        const key = step.participant ?? 'participant';
+        const bounds = { ...dials, ...options.dialsFor?.(key) };
+        const resumes = resumesWithin(bounds);
+        for (let resume = first; ; resume++) {
+          if (resume > first || first > 0)
+            yield* DurableClock.sleep({
+              name: `${kind === 'action' ? 'resolve' : 'undo'}:${step.step}#${String(resume)}`,
+              duration: bounds.resumeAfterMs,
+            });
+          const exit = yield* Effect.exit(call(step, kind, resume));
+          if (Exit.isSuccess(exit)) return { answered: exit.value } as const;
+          const failure = Cause.findErrorOption(exit.cause);
+          if (Option.isNone(failure) || !waitingCanFix(failure.value))
+            return { refused: Option.getOrUndefined(failure) } as const;
+          if (resume >= resumes) return { unresolved: failure.value } as const;
+        }
+      });
+
+    /**
+     * Undoes one step that ran. Under v4 an undoing that fails for a technical
+     * reason is tried again on a durable clock, within the step's bound, so a
+     * participant away for a moment does not leave its write behind.
+     */
+    const undo = (step: SlipStep) =>
+      grammar.resolvesDoubt
+        ? retried(step, 'compensation', 0).pipe(
+            Effect.map(ended => 'answered' in ended),
+          )
+        : Effect.exit(call(step, 'compensation')).pipe(
+            Effect.map(Exit.isSuccess),
+          );
+
     /** Why the flow stranded, when a step's failure is what stranded it. */
     let strandedBy: EntifixFailure | undefined;
 
@@ -603,11 +664,36 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           bindings.record(step, catalog.get(step.ref), rolled.answer);
           return;
         }
-        const answer = yield* call(step, 'action').pipe(
-          Effect.mapError((failure): StepFailed => ({ step, failure })),
+        const compensatable = catalog.get(step.ref)?.kind === 'compensatable';
+        const exit = yield* Effect.exit(
+          call(step, 'action').pipe(
+            Effect.mapError((failure): StepFailed => ({ step, failure })),
+          ),
         );
-        bindings.record(step, catalog.get(step.ref), answer);
-        if (catalog.get(step.ref)?.kind === 'compensatable') done.push(step);
+        if (Exit.isSuccess(exit)) {
+          bindings.record(step, catalog.get(step.ref), exit.value);
+          if (compensatable) done.push(step);
+          return;
+        }
+        const failed = Cause.findErrorOption(exit.cause);
+        // The call failed with its outcome unknown: the participant may have
+        // done it and lost the answer. Asked again under the same key, it says
+        // which — and what it did is undone with the rest (v4).
+        if (
+          grammar.resolvesDoubt &&
+          compensatable &&
+          Option.isSome(failed) &&
+          waitingCanFix(failed.value.failure)
+        ) {
+          const resolved = yield* retried(step, 'action', 1);
+          if ('answered' in resolved) {
+            bindings.record(step, catalog.get(step.ref), resolved.answered);
+            done.push(step);
+          } else if ('unresolved' in resolved) {
+            inDoubt = step;
+          }
+        }
+        return yield* Effect.failCause(exit.cause);
       });
 
     yield* announce('flow.started', 'started', 0);
@@ -647,21 +733,22 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
 
       const { step, failure } = first;
       if (commitPoint === -1 || steps.indexOf(step) <= commitPoint) {
-        for (const undone of [...done].reverse()) {
-          const undoing = yield* Effect.exit(call(undone, 'compensation'));
-          if (Exit.isFailure(undoing)) {
-            yield* record(`status:${undone.step}:failed`, {
-              state: 'failed',
-              step: undone.step,
-            });
-            yield* announce(
-              'flow.failed',
-              undone.step,
-              ordinalOf(undone),
-              failure,
-            );
-            return 'failed' as const;
-          }
+        // A step still in doubt may have landed, and nothing can undo what is
+        // not known: the flow stops there, for a person to look at.
+        const unresolved = inDoubt === undefined ? [] : [inDoubt];
+        for (const undone of [...unresolved, ...[...done].reverse()]) {
+          if (undone !== inDoubt && (yield* undo(undone))) continue;
+          yield* record(`status:${undone.step}:failed`, {
+            state: 'failed',
+            step: undone.step,
+          });
+          yield* announce(
+            'flow.failed',
+            undone.step,
+            ordinalOf(undone),
+            failure,
+          );
+          return 'failed' as const;
         }
         yield* record(`status:${step.step}:compensated`, {
           state: 'compensated',
@@ -695,11 +782,29 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
  */
 const INTERPRETERS = {
   1: (slip: Slip) =>
-    walkSlip(slip, { announcesCommittedWaits: false, rollsForward: false }),
+    walkSlip(slip, {
+      announcesCommittedWaits: false,
+      rollsForward: false,
+      resolvesDoubt: false,
+    }),
   2: (slip: Slip) =>
-    walkSlip(slip, { announcesCommittedWaits: true, rollsForward: false }),
+    walkSlip(slip, {
+      announcesCommittedWaits: true,
+      rollsForward: false,
+      resolvesDoubt: false,
+    }),
   3: (slip: Slip) =>
-    walkSlip(slip, { announcesCommittedWaits: true, rollsForward: true }),
+    walkSlip(slip, {
+      announcesCommittedWaits: true,
+      rollsForward: true,
+      resolvesDoubt: false,
+    }),
+  4: (slip: Slip) =>
+    walkSlip(slip, {
+      announcesCommittedWaits: true,
+      rollsForward: true,
+      resolvesDoubt: true,
+    }),
 } as const satisfies Record<Slip['slipVersion'], (slip: Slip) => unknown>;
 
 /** Every `slipVersion` the interpreter walks — each must have a journal. */
