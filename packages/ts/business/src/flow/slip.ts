@@ -6,7 +6,7 @@ import { Effect, Schema } from 'effect';
  * flow that started under one grammar finishes under that grammar even after
  * the next one ships.
  */
-export const SLIP_VERSION = 3 as const;
+export const SLIP_VERSION = 4 as const;
 
 /**
  * Every grammar version a stored slip may be written in. A flow started under
@@ -20,8 +20,14 @@ export const SLIP_VERSION = 3 as const;
  *   forward: a technical failure suspends it, a durable clock waits, and it is
  *   dispatched again until it answers or its bound is spent and the flow
  *   strands; a business refusal there strands it at once.
+ * - `4` — the same walk, and doubt is resolved before and at the commit
+ *   point: a step whose call failed for a technical reason is asked again
+ *   under its own idempotency key on a durable clock until it answers, and
+ *   the walk goes on from that answer — a write that landed is never undone
+ *   as if it had not, nor a pivot rolled back; an undoing that fails that way
+ *   is tried again within the step's bound before the flow stops `failed`.
  */
-export const SLIP_VERSIONS = [1, 2, SLIP_VERSION] as const;
+export const SLIP_VERSIONS = [1, 2, 3, SLIP_VERSION] as const;
 
 const Call = Schema.Struct({
   method: Schema.Literals(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),

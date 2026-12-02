@@ -334,10 +334,14 @@ describe('the slip interpreter', () => {
         ),
       );
       expect(status).toMatchObject({ state: 'stranded', step: 'settle' });
-      expect(eventsOf(outbox)).toEqual([
-        'flow.started',
-        'flow.suspended',
-        'flow.stranded',
+      // The ending outranks the suspension at the same step, so a reader that
+      // keeps the newest version reads the flow stranded.
+      expect(
+        outbox.entries.map(entry => [entry.event.name, entry.version]),
+      ).toEqual([
+        ['flow.started', 0],
+        ['flow.suspended', 2],
+        ['flow.stranded', 3],
       ]);
       expect(outbox.entries.at(-1)?.event).toMatchObject({
         data: { step: 'settle', failure: { code: 'unavailable' } },

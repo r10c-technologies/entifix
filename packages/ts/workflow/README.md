@@ -1,6 +1,6 @@
 # @entifix/workflow
 
-Durable flows. A flow is a pinned routing slip, and this package interprets it on Effect Workflow behind the `FlowEngineTag` port from `@entifix/transactions`: each step an Activity keyed `<flowId>:<step>`, a refusal before the commit point compensated in reverse, a failure after it rolled forward on a durable clock until the participant answers or the step's bound is spent, and a `wait` step parked on a durable deferred its signal completes.
+Durable flows. A flow is a pinned routing slip, and this package interprets it on Effect Workflow behind the `FlowEngineTag` port from `@entifix/transactions`: each step an Activity keyed `<flowId>:<step>`, a refusal before the commit point compensated in reverse — a call whose answer was lost asked again under its own key and the walk continued from its answer, and an undoing whose participant is away tried again — a failure after it rolled forward on a durable clock until the participant answers or the step's bound is spent, and a `wait` step parked on a durable deferred its signal completes.
 
 `effect/workflow` and `effect/cluster` are imported here and nowhere else in entifix — their APIs are unstable, and the chaos suite pins what this package relies on.
 
