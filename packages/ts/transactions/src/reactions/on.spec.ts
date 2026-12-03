@@ -3,12 +3,15 @@ import {
   DuplicateKey,
   Failure,
   Overloaded,
+  Timeout,
   Unavailable,
 } from '@entifix/core';
 import { Effect, Layer } from 'effect';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import { InMemoryRetryBudgetLayer } from '../engine/in-memory-retry-budget.js';
+import { BulkheadFull } from '../ports/bulkhead.js';
+import { BreakerOpen } from '../ports/circuit-breaker.js';
 import { RetryBudgetTag } from '../ports/retry-budget.js';
 import { On } from './on.js';
 
@@ -149,14 +152,68 @@ describe('On(…).retry', () => {
       recordAccepted: () => Effect.sync(() => void outcomes.push('accepted')),
       recordFailed: () => Effect.sync(() => void outcomes.push('failed')),
     });
-    const { effect } = flaky([new Unavailable({})]);
+    const { effect } = flaky([new Timeout({})]);
 
     await run(
-      effect.pipe(transient.retry({ key: KEY, idempotent: true })),
+      effect.pipe(
+        On(Failure.isCategory('timeout')).retry({ key: KEY, idempotent: true }),
+      ),
       recording,
     );
 
     expect(outcomes).toEqual(['failed', 'accepted']);
+  });
+
+  it('counts no failure that never reached a dependency to refuse it', async () => {
+    const outcomes: string[] = [];
+    const recording = Layer.succeed(RetryBudgetTag, {
+      dials: { ...FAST, maxAttempts: 4 } as never,
+      admitAttempt: () => Effect.succeed(true),
+      admitRetry: () => Effect.succeed(true),
+      recordAccepted: () => Effect.sync(() => void outcomes.push('accepted')),
+      recordFailed: () => Effect.sync(() => void outcomes.push('failed')),
+    });
+
+    for (const unreached of [
+      new Unavailable({}),
+      new BreakerOpen({ dependency: 'stock' }),
+      new BulkheadFull({ dependency: 'stock' }),
+    ])
+      await run(
+        Effect.fail(unreached).pipe(
+          On(Failure.isFamily('technical')).retry({
+            key: KEY,
+            idempotent: true,
+          }),
+        ),
+        recording,
+      );
+
+    expect(outcomes).toEqual([]);
+  });
+
+  it('does not throttle a dependency coming back from an outage', async () => {
+    const budget = InMemoryRetryBudgetLayer({
+      dials: { ...FAST, maxAttempts: 1 },
+      // Any rejection probability above zero throttles.
+      random: () => 0,
+    });
+    const down = Effect.fail(new Unavailable({})).pipe(
+      transient.retry({ key: KEY, idempotent: true }),
+    );
+    const up = Effect.succeed('ok').pipe(
+      transient.retry({ key: KEY, idempotent: true }),
+    );
+
+    const exit = await run(
+      Effect.gen(function* () {
+        for (let i = 0; i < 30; i++) yield* Effect.exit(down);
+        return yield* up;
+      }),
+      budget,
+    );
+
+    expect(exit).toMatchObject({ _tag: 'Success', value: 'ok' });
   });
 
   it('refuses to be built on a call that is not idempotent', () => {

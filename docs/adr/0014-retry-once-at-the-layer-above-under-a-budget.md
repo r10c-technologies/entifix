@@ -5,6 +5,7 @@
 - Revised: 2026-10-28 — a consumer's redeliveries are counted by the adapter against `maxAttempts`; `x-delivery-limit` bounds only what a crashed consumer leaves behind (#130)
 - Revised: 2026-10-28 — the host sizes the redelivery backoff through `RedeliveryBackoffTag`, and the adapter counts every quarantine
 - Revised: 2026-11-04 — adaptive throttling counts a request when it ends, not when it is admitted (`RetryBudget.recordFailed`); counted at admission, a burst of concurrent first calls to a healthy dependency was throttled before any answer arrived
+- Revised: 2026-12-03 — a failure that never reached a dependency (category `unavailable`, `BreakerOpen`, `BulkheadFull`) is not counted as a request the dependency refused; counted, an outage filled the window and a coordinator refused nearly every first call to the participant for a window after it came back
 - Area: platform
 - Read when: adding a retry, a backoff or a `Schedule` to a call, sizing a queue's `maxAttempts`, an outage gets worse when its dependency comes back, a request keeps working after its caller gave up, or about to retry inside a bus consumer
 
@@ -77,6 +78,13 @@ admission made a burst of concurrent first calls to a healthy dependency read as
 a dependency accepting none of them: ten checkouts started together on a cold
 coordinator lost a third of their stock reservations to local throttling,
 measured by r10c's live pass.
+A failure that never reached a dependency to refuse it — nothing listening
+(`unavailable`), or refused in this process by the breaker or the bulkhead — is
+not counted at all. Throttling reads load, and an absent dependency carries
+none: that is the breaker's evidence. Counted, a participant's outage filled the
+window with requests and no accepts, and for a window after it came back a
+coordinator refused locally nearly every first call to it — long enough for a
+flow step's bound to run out against a participant that was answering.
 
 The port sits at `@entifix/transactions` `.`, in tier 2, so anything that
 orchestrates calls — today a coordinator, later a workflow interpreter — can
