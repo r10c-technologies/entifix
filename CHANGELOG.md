@@ -1,3 +1,13 @@
+## 0.23.26 (2026-12-03)
+
+### 🩹 Fixes
+
+- **service-shell:** finish a keyed write whose caller went away ([#366](https://github.com/r10c-technologies/entifix/pull/366))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.25 (2026-12-03)
 
 ### 🩹 Fixes
