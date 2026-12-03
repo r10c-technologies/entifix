@@ -1,3 +1,14 @@
+## 0.23.25 (2026-12-03)
+
+### 🩹 Fixes
+
+- **transactions:** count no unreached failure against adaptive throttling ([#363](https://github.com/r10c-technologies/entifix/pull/363))
+- **workflow:** purge a finished flow's journal only once its workflow returned ([#365](https://github.com/r10c-technologies/entifix/pull/365))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.24 (2026-12-02)
 
 ### 🚀 Features
