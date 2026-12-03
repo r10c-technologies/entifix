@@ -168,7 +168,12 @@ export function On<S, RP>(
             // not there is the breaker's evidence; counted here as well, an
             // outage filled the window, and for a window after the dependency
             // came back nearly every first call to it was refused locally.
-            if (!unreached(error)) yield* budget.recordFailed(options.key);
+            // A race it refereed is an answer too, though a retry can win it:
+            // counted as refused, an earlier request still in flight there
+            // throttled the retries waiting for its answer.
+            if (isFailure(error) && error.category === 'contention')
+              yield* budget.recordAccepted(options.key);
+            else if (!unreached(error)) yield* budget.recordFailed(options.key);
             const stop =
               !(yield* matches(error)) ||
               (isFailure(error) && STOPS_RETRIES.has(error._tag)) ||

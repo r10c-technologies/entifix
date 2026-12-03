@@ -2,6 +2,7 @@ import {
   DeadlineTag,
   DuplicateKey,
   Failure,
+  IdempotencyKeyInFlight,
   Overloaded,
   Timeout,
   Unavailable,
@@ -190,6 +191,36 @@ describe('On(…).retry', () => {
       );
 
     expect(outcomes).toEqual([]);
+  });
+
+  it('counts a race the dependency refereed as its answer, and retries it', async () => {
+    const outcomes: string[] = [];
+    const recording = Layer.succeed(RetryBudgetTag, {
+      dials: { ...FAST, maxAttempts: 2 } as never,
+      admitAttempt: () => Effect.succeed(true),
+      admitRetry: () => Effect.succeed(true),
+      recordAccepted: () => Effect.sync(() => void outcomes.push('accepted')),
+      recordFailed: () => Effect.sync(() => void outcomes.push('failed')),
+    });
+    let calls = 0;
+
+    await run(
+      Effect.suspend(() => {
+        calls += 1;
+        return Effect.fail(new IdempotencyKeyInFlight());
+      }).pipe(
+        On(Failure.isFamily('technical')).retry({
+          key: KEY,
+          idempotent: true,
+        }),
+      ),
+      recording,
+    );
+
+    expect({ calls, outcomes }).toEqual({
+      calls: 2,
+      outcomes: ['accepted', 'accepted'],
+    });
   });
 
   it('does not throttle a dependency coming back from an outage', async () => {

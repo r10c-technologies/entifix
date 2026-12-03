@@ -9,6 +9,7 @@
 - Revised: 2026-11-30 — slip grammar 3: a step that fails past the commit point rolls forward on a durable clock and strands when its bound is spent. As first written, `SuspendOnFailure` and `suspendedRetrySchedule` were said to resume it; neither ever ran (the option was provided to the step rather than read from the workflow, and a detached start never reads the schedule), so a suspended flow stayed suspended with nothing to wake it (#356)
 - Revised: 2026-12-02 — slip grammar 4: before and at the commit point, a step whose call failed for a technical reason is asked again under its own key until its participant answers, and the walk goes on from that answer; an undoing that fails that way is tried again on a durable clock before the flow stops `failed`. Until then a lost answer was treated as nothing done: a claim's write stayed behind, and a pivot that landed would have been compensated — found by r10c's live pass killing a participant mid-flow
 - Revised: 2026-12-02 — a flow's ending (`flow.stranded`, `flow.failed`) is announced at the version past every step's, as `flow.completed` always was; it shared its step's ordinal with the `flow.suspended` or `flow.waiting` before it, so a projection keeping the newest version read a stranded flow as suspended forever
+- Revised: 2026-12-03 — a participant finishes a keyed write whose caller went away and remembers its answer (`requireIdempotencyKey`), so the resolve replays it; interrupted with its caller, it left the key in flight until it expired, and a runner killed mid-claim had every resolve told `idempotencyKeyInFlight` until the step's bound was spent — found by r10c's live pass killing a runner mid-adjustment
 - Area: adapters
 - Read when: running a multi-step flow, deciding where a flow survives its process dying, adding a wait, a child flow or a join to a flow, bumping the `effect` pin, or about to import `effect/workflow` or `effect/cluster`
 
@@ -92,7 +93,10 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   participant away for a moment does not leave its write behind; only a
   refusal, a defect or a spent bound stops the flow `failed`. A participant's
   action therefore has to be idempotent on its key, which every step already
-  was. Grammars 1 to 3 keep the walk their flows were journaled under.
+  was, and has to finish a call whose caller died: the service shell's
+  `requireIdempotencyKey` runs a claimed request to its answer detached from
+  the connection, so the dispatch after a runner's death replays what the
+  dead runner's call did instead of being told it is still in flight. Grammars 1 to 3 keep the walk their flows were journaled under.
 - **After the commit point** the flow rolls forward, never back, and it does
   so inside the walk rather than through the engine's suspension (grammar 3).
   A technical failure — a breaker open, a bulkhead full, a timeout, a

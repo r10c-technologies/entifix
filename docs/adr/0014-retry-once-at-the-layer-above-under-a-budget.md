@@ -6,6 +6,7 @@
 - Revised: 2026-10-28 — the host sizes the redelivery backoff through `RedeliveryBackoffTag`, and the adapter counts every quarantine
 - Revised: 2026-11-04 — adaptive throttling counts a request when it ends, not when it is admitted (`RetryBudget.recordFailed`); counted at admission, a burst of concurrent first calls to a healthy dependency was throttled before any answer arrived
 - Revised: 2026-12-03 — a failure that never reached a dependency (category `unavailable`, `BreakerOpen`, `BulkheadFull`) is not counted as a request the dependency refused; counted, an outage filled the window and a coordinator refused nearly every first call to the participant for a window after it came back
+- Revised: 2026-12-03 — a `contention` failure is counted as the dependency's answer, and still retried; counted as refused, a request still in flight at the participant throttled the retries waiting for its answer
 - Area: platform
 - Read when: adding a retry, a backoff or a `Schedule` to a call, sizing a queue's `maxAttempts`, an outage gets worse when its dependency comes back, a request keeps working after its caller gave up, or about to retry inside a bus consumer
 
@@ -85,6 +86,11 @@ none: that is the breaker's evidence. Counted, a participant's outage filled the
 window with requests and no accepts, and for a window after it came back a
 coordinator refused locally nearly every first call to it — long enough for a
 flow step's bound to run out against a participant that was answering.
+A `contention` failure — a race the dependency refereed, an earlier request
+under the same key still in flight — is counted as an answer, and still
+retried, since a retry can win it. It says the dependency is working; counted
+as refused, retries waiting on a request in flight there were throttled into
+`Overloaded`.
 
 The port sits at `@entifix/transactions` `.`, in tier 2, so anything that
 orchestrates calls — today a coordinator, later a workflow interpreter — can

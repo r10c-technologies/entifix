@@ -1,9 +1,9 @@
 import { IdempotencyStoreTag } from '@entifix/business';
 import { formatIdempotencyKey, Unavailable } from '@entifix/core';
 import { makeInMemoryIdempotencyStore } from '@entifix/testing-unit';
-import { Effect } from 'effect';
+import { Deferred, Effect, Fiber } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   assertRetriedRoutesIdempotent,
@@ -18,31 +18,30 @@ const guard = requireIdempotencyKey({
   caller: 'fleet',
 });
 
-const call = (
+const request = (
   store: ReturnType<typeof makeInMemoryIdempotencyStore>,
   handler: Effect.Effect<HttpServerResponse.HttpServerResponse, unknown>,
   { key, body = '{"amount":10}' }: { key?: string; body?: string } = {},
 ) =>
-  Effect.runPromise(
-    Effect.exit(
-      guard(handler).pipe(
-        Effect.provideService(
-          HttpServerRequest.HttpServerRequest,
-          HttpServerRequest.fromWeb(
-            new Request('http://test/api/payment', {
-              method: 'POST',
-              body,
-              headers:
-                key === undefined
-                  ? {}
-                  : { 'idempotency-key': formatIdempotencyKey(key) },
-            }),
-          ),
-        ),
-        Effect.provideService(IdempotencyStoreTag, store),
+  guard(handler).pipe(
+    Effect.provideService(
+      HttpServerRequest.HttpServerRequest,
+      HttpServerRequest.fromWeb(
+        new Request('http://test/api/payment', {
+          method: 'POST',
+          body,
+          headers:
+            key === undefined
+              ? {}
+              : { 'idempotency-key': formatIdempotencyKey(key) },
+        }),
       ),
     ),
+    Effect.provideService(IdempotencyStoreTag, store),
   );
+
+const call = (...args: Parameters<typeof request>) =>
+  Effect.runPromise(Effect.exit(request(...args)));
 
 const valueOf = async (
   exit: Awaited<ReturnType<typeof call>>,
@@ -177,6 +176,44 @@ describe('requireIdempotencyKey', () => {
       },
     );
     expect((await valueOf(retried)).status).toBe(204);
+  });
+
+  it('finishes a write whose caller went away, and replays its answer', async () => {
+    const store = fresh();
+    const started = Effect.runSync(Deferred.make<void>());
+    const finish = Effect.runSync(Deferred.make<void>());
+    let runs = 0;
+    const handler = Effect.gen(function* () {
+      runs += 1;
+      yield* Deferred.succeed(started, undefined);
+      yield* Deferred.await(finish);
+      return HttpServerResponse.text('written', { status: 201 });
+    });
+
+    // The caller dies while its write is running.
+    const caller = Effect.runFork(request(store, handler, { key: 'k' }));
+    await Effect.runPromise(Deferred.await(started));
+    await Effect.runPromise(Fiber.interrupt(caller));
+    await Effect.runPromise(Deferred.succeed(finish, undefined));
+    await vi.waitFor(() =>
+      expect(store.records.get('fleet|POST /api/payment|k')?.state).toBe(
+        'completed',
+      ),
+    );
+
+    const retried = await valueOf(
+      await call(store, Effect.die('asked twice'), { key: 'k' }),
+    );
+    expect(retried.status).toBe(201);
+    expect(retried.headers[IDEMPOTENT_REPLAY_HEADER]).toBe('true');
+    expect(runs).toBe(1);
+  });
+
+  it('gives the key back when the write itself is interrupted', async () => {
+    const store = fresh();
+    await call(store, Effect.interrupt, { key: 'k' });
+
+    expect(store.records.size).toBe(0);
   });
 
   it('gives the key back after a 5xx or a body it cannot store', async () => {

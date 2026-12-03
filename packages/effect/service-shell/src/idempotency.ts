@@ -8,7 +8,7 @@ import {
   IdempotencyKeyReused,
   parseIdempotencyKey,
 } from '@entifix/core';
-import { Effect, Exit } from 'effect';
+import { Effect, Exit, Fiber } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { problemResponse } from './respond.js';
@@ -91,6 +91,10 @@ export interface IdempotencyKeyOptions {
  * An answer — any response below `500` — is remembered. A `5xx`, a failure or a
  * defect gives the key back, because none of them is an answer and the retry
  * the key exists for must be allowed to try again.
+ *
+ * Once the key is claimed the request runs to its answer even when its caller
+ * goes away, so a write that happened is replayed rather than asked twice; only
+ * the server shutting it down gives the key back.
  */
 export const requireIdempotencyKey =
   (options: IdempotencyKeyOptions) =>
@@ -130,16 +134,22 @@ export const requireIdempotencyKey =
         });
       }
 
-      const exit = yield* Effect.exit(handler);
-      if (Exit.isSuccess(exit)) {
-        const stored = storable(exit.value);
-        yield* stored === undefined || stored.status >= 500
-          ? store.release(dedupKey)
-          : store.complete(dedupKey, stored);
-        return exit.value;
-      }
-      yield* store.release(dedupKey);
-      return yield* exit;
+      const answered = Effect.gen(function* () {
+        const exit = yield* Effect.exit(handler);
+        if (Exit.isSuccess(exit)) {
+          const stored = storable(exit.value);
+          yield* stored === undefined || stored.status >= 500
+            ? store.release(dedupKey)
+            : store.complete(dedupKey, stored);
+          return exit.value;
+        }
+        yield* store.release(dedupKey);
+        return yield* exit;
+      }).pipe(Effect.onInterrupt(() => Effect.ignore(store.release(dedupKey))));
+      // Detached from the request: a caller that goes away interrupts the
+      // request, and an interrupted handler recorded nothing, so the key stayed
+      // `inFlight` until it expired and every retry was told so.
+      return yield* Fiber.join(yield* Effect.forkDetach(answered));
     });
     return Object.assign(guarded, { [IDEMPOTENT]: true as const });
   };
