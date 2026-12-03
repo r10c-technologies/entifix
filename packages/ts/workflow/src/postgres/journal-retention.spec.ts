@@ -58,6 +58,10 @@ describe('purgeFinishedJournals', () => {
       "state IN ('completed', 'compensated', 'failed', 'interrupted', 'stranded')",
     );
     expect(purge?.sql).toContain('purged_at IS NULL');
+    // Only a journal whose workflow has returned: nothing writes to it after.
+    expect(purge?.sql).toContain(
+      "reply.payload::jsonb #>> '{value,_tag}' = 'Complete'",
+    );
     expect(purge?.sql).toContain('FOR UPDATE SKIP LOCKED');
     expect(purge?.sql).toContain('DELETE FROM cluster_replies');
     expect(purge?.sql).toContain('DELETE FROM cluster_messages');

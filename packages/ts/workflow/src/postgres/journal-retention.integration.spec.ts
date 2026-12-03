@@ -170,6 +170,45 @@ const journalOf = (flowId: string) =>
     } satisfies Journal;
   });
 
+/** Whether `flowId`'s workflow has returned: its run carries a complete reply. */
+const returned = (flowId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly count: string }>`
+      SELECT count(*) FROM entifix_flow_status status
+      JOIN cluster_messages run ON run.entity_id = status.execution_id
+      JOIN cluster_replies reply ON reply.request_id = run.id
+      WHERE status.flow_id = ${flowId}
+        AND run.tag = 'run'
+        AND reply.payload::jsonb #>> '{value,_tag}' = 'Complete'`;
+    return Number(row?.count) > 0;
+  });
+
+/** Waits until `flowId`'s workflow has returned. */
+const untilReturned = (flowId: string) =>
+  returned(flowId).pipe(
+    Effect.repeat({
+      until: done => done,
+      schedule: Schedule.spaced('20 millis'),
+      times: 300,
+    }),
+    Effect.flatMap(done =>
+      done
+        ? Effect.void
+        : Effect.die(new Error(`${flowId}'s workflow never returned`)),
+    ),
+  );
+
+/** Ages `flowId`'s ending past any retention. */
+const aged = (flowId: string) =>
+  Effect.flatMap(
+    SqlClient.SqlClient,
+    sql => sql`
+      UPDATE entifix_flow_status
+      SET terminal_at = now() - interval '2 days'
+      WHERE flow_id = ${flowId}`,
+  );
+
 describe('the journal purge over Postgres', () => {
   it('empties an old finished flow’s journal and leaves every other flow whole, once', async () => {
     const runtime = await engineOver('purge');
@@ -181,33 +220,53 @@ describe('the journal purge over Postgres', () => {
         yield* engine.start(slipOf('old', ['hold', 'settle']), 'k-old');
         yield* engine.start(slipOf('recent', ['hold', 'settle']), 'k-recent');
         yield* engine.start(slipOf('waiting', ['hold', 'await']), 'k-wait');
+        yield* engine.start(slipOf('stopped', ['hold', 'await']), 'k-stop');
+        yield* engine.start(slipOf('ending', ['hold', 'settle']), 'k-end');
         expect((yield* settled(engine, 'old')).state).toBe('completed');
         expect((yield* settled(engine, 'recent')).state).toBe('completed');
         expect((yield* settled(engine, 'waiting')).state).toBe('waiting');
+        expect((yield* settled(engine, 'stopped')).state).toBe('waiting');
+        expect((yield* settled(engine, 'ending')).state).toBe('completed');
+        yield* engine.interrupt('stopped');
+        for (const flowId of ['old', 'recent', 'stopped', 'ending'])
+          yield* untilReturned(flowId);
 
-        // The engine stamped when each flow ended; age one past retention.
+        // The engine stamped when each flow ended; age three past retention.
         const [stamped] = yield* sql<{ readonly count: string }>`
           SELECT count(*) FROM entifix_flow_status
           WHERE terminal_at IS NOT NULL`;
-        expect(Number(stamped?.count)).toBe(2);
-        yield* sql`
-          UPDATE entifix_flow_status
-          SET terminal_at = now() - interval '2 days'
-          WHERE flow_id = 'old'`;
+        expect(Number(stamped?.count)).toBe(4);
+        yield* aged('old');
+        yield* aged('stopped');
         // A waiting flow aged the same way is still not purged.
+        yield* aged('waiting');
+        // Nor is an ended flow whose workflow is still writing its last step:
+        // its state turns terminal before the run returns. Its run's reply is
+        // taken away to stand for that moment.
+        yield* aged('ending');
         yield* sql`
-          UPDATE entifix_flow_status
-          SET terminal_at = now() - interval '2 days'
-          WHERE flow_id = 'waiting'`;
+          DELETE FROM cluster_replies WHERE request_id IN (
+            SELECT run.id FROM cluster_messages run
+            JOIN entifix_flow_status status
+              ON run.entity_id = status.execution_id
+            WHERE status.flow_id = 'ending' AND run.tag = 'run')`;
 
         const before = {
           recent: yield* journalOf('recent'),
           waiting: yield* journalOf('waiting'),
+          ending: yield* journalOf('ending'),
         };
         expect((yield* journalOf('old')).messages).toBeGreaterThan(0);
+        expect((yield* journalOf('stopped')).messages).toBeGreaterThan(0);
         expect(before.waiting.messages).toBeGreaterThan(0);
 
-        expect(yield* purgeFinishedJournals(sql, Duration.days(1))).toBe(1);
+        expect(yield* purgeFinishedJournals(sql, Duration.days(1))).toBe(2);
+        expect(yield* journalOf('stopped')).toMatchObject({
+          messages: 0,
+          replies: 0,
+          purged: true,
+          state: 'interrupted',
+        });
 
         expect(yield* journalOf('old')).toEqual({
           messages: 0,
@@ -226,6 +285,7 @@ describe('the journal purge over Postgres', () => {
         };
         kept(yield* journalOf('recent'), before.recent);
         kept(yield* journalOf('waiting'), before.waiting);
+        kept(yield* journalOf('ending'), before.ending);
 
         // A second pass finds nothing left to do, and changes nothing.
         expect(yield* purgeFinishedJournals(sql, Duration.days(1))).toBe(0);

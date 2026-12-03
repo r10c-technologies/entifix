@@ -25,8 +25,9 @@ how long a finished flow keeps its journal (`'30 days'`, any `Duration`
 input). There is no default — a layer without it fails to build with
 `JournalRetentionUnset` — because the journal holds every flow's inputs. A
 purge runs beside the runner every `purgeInterval` (an hour by default) and
-empties the journal of flows that ended more than that long ago, keeping their
-status row; `onPurge` hears what each pass did.
+empties the journal of flows that ended more than that long ago and whose
+workflow has returned, keeping their status row; `onPurge` hears what each pass
+did.
 
 ---
 
