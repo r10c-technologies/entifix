@@ -35,6 +35,21 @@ const STOPS_RETRIES: ReadonlySet<string> = new Set([
   'BulkheadFull',
 ]);
 
+/** Refused in this process before any call left it. */
+const REFUSED_LOCALLY: ReadonlySet<string> = new Set([
+  'BreakerOpen',
+  'BulkheadFull',
+]);
+
+/**
+ * A failure that says nothing about the dependency's load: it never left this
+ * process, or found nothing listening. Adaptive throttling reads load, so it
+ * does not count one.
+ */
+const unreached = (error: unknown) =>
+  isFailure(error) &&
+  (error.category === 'unavailable' || REFUSED_LOCALLY.has(error._tag));
+
 type AdmitsBusiness<S> = S extends { readonly family: 'business' }
   ? true
   : S extends { readonly category: BusinessCategory }
@@ -148,8 +163,12 @@ export function On<S, RP>(
               yield* budget.recordAccepted(options.key);
               return yield* Effect.fail(error);
             }
-            // No answer: a request the dependency did not accept.
-            yield* budget.recordFailed(options.key);
+            // No answer: a request the dependency did not accept — unless it
+            // never reached a dependency to refuse it. A dependency that is
+            // not there is the breaker's evidence; counted here as well, an
+            // outage filled the window, and for a window after the dependency
+            // came back nearly every first call to it was refused locally.
+            if (!unreached(error)) yield* budget.recordFailed(options.key);
             const stop =
               !(yield* matches(error)) ||
               (isFailure(error) && STOPS_RETRIES.has(error._tag)) ||
