@@ -153,6 +153,16 @@ export const describeFlowEngineContract = (
 ): void => {
   const run = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(effect);
   /**
+   * How long a case watches a flow move: every 10 ms, for up to 10 s. A durable
+   * engine on a cold runner over a busy database took more than 2 s to finish
+   * a three-step flow on CI, and a budget tighter than the engine is a case
+   * that fails on a slow machine rather than on a wrong state. An engine that
+   * settles at once costs nothing for it.
+   */
+  const polled = Schedule.spaced('10 millis').pipe(
+    Schedule.upTo({ duration: '10 seconds' }),
+  );
+  /**
    * The flow's status once it has stopped moving. A start answers the flow id,
    * never the outcome — a durable engine runs the slip detached — so a case
    * reads the state the flow comes to rest in, a wait included.
@@ -162,15 +172,15 @@ export const describeFlowEngineContract = (
       engine.status(flowId).pipe(
         Effect.repeat({
           until: status => status.state !== 'running',
-          schedule: Schedule.spaced('10 millis'),
-          times: 200,
+          schedule: polled,
         }),
       ),
     );
   const state = async (engine: FlowEngine, flowId: string) =>
     (await settled(engine, flowId)).state;
 
-  describe(`FlowEngine contract: ${name}`, () => {
+  // Above the watch, with room for the case's own setup: a fresh database.
+  describe(`FlowEngine contract: ${name}`, { timeout: 20_000 }, () => {
     it('answers the slip’s flow id, and the same one for a repeated key', async () => {
       const engine = await make(flowEngineContractCatalog, succeeding);
       const slip = slipOf('flow-1', [hold, take, settle]);
@@ -339,8 +349,7 @@ export const describeFlowEngineContract = (
         engine.status('flow-1').pipe(
           Effect.repeat({
             until: next => next.state === 'completed',
-            schedule: Schedule.spaced('10 millis'),
-            times: 200,
+            schedule: polled,
           }),
         ),
       );
@@ -363,8 +372,7 @@ export const describeFlowEngineContract = (
         engine.status('flow-1').pipe(
           Effect.repeat({
             until: next => next.state === 'stranded',
-            schedule: Schedule.spaced('10 millis'),
-            times: 200,
+            schedule: polled,
           }),
         ),
       );
