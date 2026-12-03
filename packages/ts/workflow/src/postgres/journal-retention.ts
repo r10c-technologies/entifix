@@ -2,6 +2,7 @@ import { translateSqlError } from '@entifix/sql';
 import { Data, Duration, Effect, Layer, Option } from 'effect';
 import { SqlClient } from 'effect/sql';
 
+import { SlipWorkflow } from '../interpreter/slip-workflow.js';
 import { TERMINAL_FLOW_STATES } from '../status/flow-status-store.js';
 
 /** How often the purge looks for journals past their retention, by default. */
@@ -79,12 +80,19 @@ const readRetention = (options: JournalRetention) =>
 
 const TERMINAL = TERMINAL_FLOW_STATES.map(state => `'${state}'`).join(', ');
 
+/** The entity the cluster runs a slip's workflow as. */
+const SLIP_ENTITY = `'Workflow/${SlipWorkflow._tag}'`;
+
 /**
- * Purges one batch: the flows that ended more than `retention` ago and still
- * hold a journal lose their messages and replies — every one the workflow and
+ * Purges one batch: the flows that ended more than `retention` ago, whose
+ * workflow has returned, and that still hold a journal lose their messages and
+ * replies — every one the workflow and
  * its clock entity recorded under the flow's execution id — and their status
  * row keeps its state, step and timestamps but drops its payload columns and
- * is stamped purged. One statement, so a batch is all or nothing; rows locked
+ * is stamped purged. A flow's state turns terminal before its workflow writes
+ * its last step — the announcement of how it ended — so a journal is emptied
+ * only once the run's reply says it is complete; emptied sooner, that last
+ * step landed in a journal already stamped purged, and stayed. One statement, so a batch is all or nothing; rows locked
  * by a concurrent pass are skipped, never waited on. Answers how many flows it
  * purged.
  */
@@ -95,10 +103,18 @@ export const purgeFinishedJournals = (
 ) =>
   sql<{ readonly flow_id: string }>`
     WITH due AS (
-      SELECT flow_id, execution_id FROM entifix_flow_status
+      SELECT flow_id, execution_id FROM entifix_flow_status status
       WHERE state IN (${sql.literal(TERMINAL)})
         AND purged_at IS NULL
         AND terminal_at < now() - make_interval(secs => ${Duration.toSeconds(retention)})
+        AND EXISTS (
+          SELECT 1 FROM cluster_messages run
+          JOIN cluster_replies reply ON reply.request_id = run.id
+          WHERE run.entity_id = status.execution_id
+            AND run.entity_type = ${sql.literal(SLIP_ENTITY)}
+            AND run.tag = 'run'
+            AND reply.payload::jsonb #>> '{value,_tag}' = 'Complete'
+        )
       ORDER BY terminal_at
       LIMIT ${batch}
       FOR UPDATE SKIP LOCKED
