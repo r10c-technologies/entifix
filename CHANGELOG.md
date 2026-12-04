@@ -1,3 +1,17 @@
+## 0.23.27 (2026-12-04)
+
+### 🚀 Features
+
+- **business:** sheet import kernel, and a step no call of which left is undone ([#370](https://github.com/r10c-technologies/entifix/pull/370))
+
+### 🩹 Fixes
+
+- **workflow:** say a failed flow was compensated, so a reader of the bus can tell ([#372](https://github.com/r10c-technologies/entifix/pull/372))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.26 (2026-12-03)
 
 ### 🩹 Fixes
