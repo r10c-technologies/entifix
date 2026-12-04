@@ -41,6 +41,12 @@ export const FlowEventData = Schema.Struct({
   step: Schema.optionalKey(Schema.String),
   outcome: Schema.optionalKey(Schema.Unknown),
   failure: Schema.optionalKey(FlowFailure),
+  /**
+   * On a `flow.failed`: every step before the one that failed was undone, so
+   * the flow left nothing behind — a reader shows it `compensated`, not
+   * stopped half-way with something for a person to look at.
+   */
+  compensated: Schema.optionalKey(Schema.Literal(true)),
 });
 export type FlowEventData = typeof FlowEventData.Type;
 

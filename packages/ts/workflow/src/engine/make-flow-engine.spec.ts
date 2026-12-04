@@ -229,7 +229,7 @@ describe('the slip interpreter', () => {
     ]);
   });
 
-  it('announces a compensated flow as failed, with the refusal’s code', async () => {
+  it('announces a compensated flow as failed, with the refusal’s code, and says it was undone', async () => {
     const { engine, outbox } = await engineOver((step, kind) =>
       step.step === 'take' && kind === 'action'
         ? Effect.fail(new Declined({}))
@@ -240,7 +240,11 @@ describe('the slip interpreter', () => {
 
     expect(outbox.entries.at(-1)?.event).toMatchObject({
       name: 'flow.failed',
-      data: { step: 'take', failure: { code: 'declined' } },
+      data: {
+        step: 'take',
+        failure: { code: 'declined' },
+        compensated: true,
+      },
     });
   });
 
@@ -496,6 +500,7 @@ describe('the slip interpreter', () => {
       step: 'hold',
     });
     expect(outbox.entries.at(-1)?.event.name).toBe('flow.failed');
+    expect(outbox.entries.at(-1)?.event.data).not.toHaveProperty('compensated');
   });
 
   it('retries a technical failure inside the step, under the budget', async () => {
