@@ -22,12 +22,26 @@ export interface ParticipantCall {
 }
 
 /**
+ * Whether a call's failure proves the participant never saw the request: an
+ * open breaker or a full bulkhead refused it here, or the transport could not
+ * send it at all (`unavailable` with `sent: false`). A flow may undo what ran
+ * before such a step as if it had been refused, since nothing it asked for can
+ * have happened; any other technical failure leaves the step in doubt.
+ */
+export const neverSent = (failure: EntifixFailure): boolean =>
+  failure.code === 'breakerOpen' ||
+  failure.code === 'bulkheadFull' ||
+  (failure.code === 'unavailable' &&
+    (failure as { readonly sent?: boolean }).sent === false);
+
+/**
  * How a flow reaches its participants
  * ([ADR 0016](../../../../../docs/adr/0016-a-flow-engine-port-and-a-durable-workflow-adapter.md)).
  * The interpreter calls this and nothing else, so the transport — HTTP with a
  * crossing token, or an in-process double — is the composition root's choice.
  * A refusal is the participant's typed failure; anything that kept the call
- * from being answered is a technical one.
+ * from being answered is a technical one, and a transport that knows the
+ * request never left says so with `Unavailable({ sent: false })`.
  */
 export interface ParticipantClient {
   readonly call: (

@@ -393,6 +393,95 @@ describe('the slip interpreter', () => {
     });
   });
 
+  describe('a step no call of which left, from grammar 5', () => {
+    const v5 = (steps: readonly StepSpec[]): Slip => ({
+      ...slipOf(steps),
+      slipVersion: 5,
+    });
+    const doubtDials = { resumeAfterMs: 1, stepBoundMs: 3 };
+
+    it('undoes what ran when no attempt at the step was ever sent', async () => {
+      const undone: string[] = [];
+      const { engine } = await engineOver(
+        (step, kind) =>
+          kind === 'compensation'
+            ? Effect.sync(() => {
+                undone.push(step.step);
+              })
+            : step.step === 'take'
+              ? Effect.fail(new Unavailable({ sent: false }))
+              : Effect.void,
+        { dials: doubtDials },
+      );
+      await start(engine, v5(['hold', 'take']));
+
+      expect(await settled(engine)).toMatchObject({
+        state: 'compensated',
+        step: 'take',
+      });
+      expect(undone).toEqual(['hold']);
+    });
+
+    it('stays in doubt over an attempt that timed out on the wire', async () => {
+      const undone: string[] = [];
+      const { engine } = await engineOver(
+        (step, kind) =>
+          kind === 'compensation'
+            ? Effect.sync(() => {
+                undone.push(step.step);
+              })
+            : step.step === 'take'
+              ? Effect.never
+              : Effect.void,
+        { dials: { ...doubtDials, attemptTimeoutMs: 10, stepTimeoutMs: 40 } },
+      );
+      await start(engine, v5(['hold', 'take']));
+
+      expect(await settled(engine)).toMatchObject({
+        state: 'failed',
+        step: 'take',
+      });
+      expect(undone).toEqual([]);
+    });
+
+    it('stays in doubt when the step’s bound ends with an attempt still on the wire', async () => {
+      const { engine } = await engineOver(
+        (step, kind) =>
+          kind === 'action' && step.step === 'take'
+            ? Effect.never
+            : Effect.void,
+        {
+          dials: { ...doubtDials, attemptTimeoutMs: 1_000, stepTimeoutMs: 20 },
+        },
+      );
+      await start(engine, v5(['hold', 'take']));
+
+      expect((await settled(engine)).state).toBe('failed');
+    });
+
+    it('stays in doubt when an earlier attempt may have arrived, however the last one failed', async () => {
+      let attempts = 0;
+      const { engine } = await engineOver(
+        (step, kind) =>
+          kind === 'action' && step.step === 'take'
+            ? Effect.suspend(() => {
+                attempts += 1;
+                return Effect.fail(
+                  attempts === 1
+                    ? new Unavailable({})
+                    : new Unavailable({ sent: false }),
+                );
+              })
+            : Effect.void,
+        { dials: doubtDials },
+      );
+      await start(engine, v5(['hold', 'take']));
+
+      expect((await settled(engine)).state).toBe('failed');
+      expect(attempts).toBeGreaterThan(1);
+    });
+  });
+
   it('stops failed, at the step, when an undoing itself fails', async () => {
     const { engine, outbox } = await engineOver((step, kind) =>
       step.step === 'take' || kind === 'compensation'

@@ -148,11 +148,19 @@ export class Overloaded extends defineFailure('exhausted')<Overloaded>()(
   { retryAfterSeconds: Schema.optionalKey(Schema.Number) },
 ) {}
 
-/** A dependency could not be reached. */
+/**
+ * A dependency could not be reached. `sent: false` says the request provably
+ * never left this process — the connection was refused, the name did not
+ * resolve — so the dependency cannot have acted on it. Absent, nothing is
+ * known: the request may have arrived and its answer been lost.
+ */
 export class Unavailable extends defineFailure('unavailable')<Unavailable>()(
   'Unavailable',
   'unavailable',
-  { dependency: Schema.optionalKey(Schema.String) },
+  {
+    dependency: Schema.optionalKey(Schema.String),
+    sent: Schema.optionalKey(Schema.Literal(false)),
+  },
 ) {}
 
 /** The service a proxy forwards to could not be reached. */
