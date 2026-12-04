@@ -79,6 +79,37 @@ export const shell: EsShell = {
     sessions: 'Sessions',
     signOut: 'Sign out',
   },
+  /** A sheet import: an optional question, the file, and its review (ADR 0037). */
+  sheetImport: {
+    steps: {
+      choice: 'Options',
+      file: 'File',
+      preview: 'Review',
+    },
+    choice: {
+      question: 'How should the import go?',
+    },
+    file: {
+      prompt:
+        'Choose a CSV or Excel sheet with one record per row. The first row holds the template’s headers.',
+      label: 'Sheet',
+      template: 'Download the template',
+      reading: 'Reading the sheet…',
+      read: '{{file}}: {{ready}} rows ready, {{rejected}} with problems.',
+      unreadable:
+        'This file could not be read. Save it as CSV or as Excel (.xlsx).',
+      required: 'Choose a sheet with at least one row that can be imported.',
+    },
+    preview: {
+      prompt: 'Review what will be imported before confirming.',
+      ready: 'Rows to import: {{count}}',
+      rejected: 'Rows that will not be imported: {{count}}',
+      row: 'Row',
+      column: 'Column',
+      reason: 'Reason',
+      failed: 'The import did not complete.',
+    },
+  },
   workspace: {
     copyLink: 'Copy link',
     empty: 'No open tabs. Pick a catalog from the sidebar to start.',

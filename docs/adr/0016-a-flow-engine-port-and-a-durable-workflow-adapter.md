@@ -10,6 +10,7 @@
 - Revised: 2026-12-02 — slip grammar 4: before and at the commit point, a step whose call failed for a technical reason is asked again under its own key until its participant answers, and the walk goes on from that answer; an undoing that fails that way is tried again on a durable clock before the flow stops `failed`. Until then a lost answer was treated as nothing done: a claim's write stayed behind, and a pivot that landed would have been compensated — found by r10c's live pass killing a participant mid-flow
 - Revised: 2026-12-02 — a flow's ending (`flow.stranded`, `flow.failed`) is announced at the version past every step's, as `flow.completed` always was; it shared its step's ordinal with the `flow.suspended` or `flow.waiting` before it, so a projection keeping the newest version read a stranded flow as suspended forever
 - Revised: 2026-12-03 — a participant finishes a keyed write whose caller went away and remembers its answer (`requireIdempotencyKey`), so the resolve replays it; interrupted with its caller, it left the key in flight until it expired, and a runner killed mid-claim had every resolve told `idempotencyKeyInFlight` until the step's bound was spent — found by r10c's live pass killing a runner mid-adjustment
+- Revised: 2026-12-04 — slip grammar 5: a step no call of which can have left this process (an open breaker, a full bulkhead, a refused connection) is not in doubt, and what ran before it is undone; grammar 4 stopped such a flow `failed` and left its claim held — found by r10c's live pass killing the refund's participant under a counter return (r10c #824)
 - Area: adapters
 - Read when: running a multi-step flow, deciding where a flow survives its process dying, adding a wait, a child flow or a join to a flow, bumping the `effect` pin, or about to import `effect/workflow` or `effect/cluster`
 
@@ -97,6 +98,24 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   `requireIdempotencyKey` runs a claimed request to its answer detached from
   the connection, so the dispatch after a runner's death replays what the
   dead runner's call did instead of being told it is still in flight. Grammars 1 to 3 keep the walk their flows were journaled under.
+- **A call that never left is not in doubt** (grammar 5). Grammar 4 treated
+  every technical failure as a possible landing, so a pivot whose participant
+  was simply down — its port refusing connections, its breaker open — stopped
+  the flow `failed` with what ran before it still standing: a claim nothing
+  would ever release. Yet some failures prove the participant never saw the
+  request. An open breaker or a full bulkhead refused it in this process, and
+  the HTTP participant client answers `Unavailable({ sent: false })` when the
+  socket error comes before a byte is written (`ECONNREFUSED`, `ENOTFOUND`,
+  `EAI_AGAIN`, `ENETUNREACH`, `EHOSTUNREACH`, or a URL or body that could not
+  be built); `neverSent` in `@entifix/transactions` names the three. Inside
+  one step, an attempt that failed any other way, or that a bound cut off on
+  the wire, marks the step as possibly reached, and its last failure is then
+  reported as a plain `unavailable`; the resolve loop keeps the same mark
+  across dispatches. A step none of whose calls was ever sent is undone as a
+  refusal would be — what ran before it compensated, the flow `compensated` —
+  and only one that may have landed stops the flow in doubt. A step's own
+  bound ending is a timeout, never unsent, since an attempt was on the wire
+  or about to be.
 - **After the commit point** the flow rolls forward, never back, and it does
   so inside the walk rather than through the engine's suspension (grammar 3).
   A technical failure — a breaker open, a bulkhead full, a timeout, a

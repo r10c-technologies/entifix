@@ -39,6 +39,51 @@ const parse = (text: string): unknown => {
   }
 };
 
+/**
+ * Socket errors raised before a single byte of the request was written: the
+ * participant refused the connection, or its name or route does not exist.
+ * A reset or a timeout is not here — the request may have arrived.
+ */
+const UNSENT_CODES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENETUNREACH',
+  'EHOSTUNREACH',
+]);
+
+/** The error codes along a cause chain, outermost first, a bounded walk. */
+const codesOf = (error: unknown): readonly string[] => {
+  const codes: string[] = [];
+  let current: unknown = error;
+  for (
+    let depth = 0;
+    depth < 8 && typeof current === 'object' && current !== null;
+    depth++
+  ) {
+    const { code, cause, reason } = current as {
+      readonly code?: unknown;
+      readonly cause?: unknown;
+      readonly reason?: unknown;
+    };
+    if (typeof code === 'string') codes.push(code);
+    current = reason ?? cause;
+  }
+  return codes;
+};
+
+/**
+ * Whether an `HttpClient` failure proves the request never left: a URL or a
+ * body that could not be built, or a socket error from {@link UNSENT_CODES}.
+ */
+export const requestNeverSent = (error: unknown): boolean => {
+  const reason = (error as { readonly reason?: { readonly _tag?: unknown } })
+    .reason;
+  if (reason?._tag === 'InvalidUrlError' || reason?._tag === 'EncodeError')
+    return true;
+  return codesOf(error).some(code => UNSENT_CODES.has(code));
+};
+
 /** The step's path with each `:name` taken from the call's inputs. */
 const pathOf = (call: ParticipantCall, path: string) =>
   path.replace(/:([A-Za-z0-9_]+)/g, (_match, name: string) =>
@@ -53,7 +98,7 @@ const pathOf = (call: ParticipantCall, path: string) =>
  * themselves as a flat JSON body — what the participant's own route declares,
  * never a wrapper of the flow's. A refusal decodes into the failure the participant
  * sent, by its code; a body that is not a problem is `protocol`; no answer at
- * all is `unavailable`. A step with no call — the commit point that names no
+ * all is `unavailable`, with `sent: false` when the request provably never left. A step with no call — the commit point that names no
  * participant — answers at once.
  */
 export const makeHttpParticipantClient = (
@@ -104,7 +149,13 @@ export const makeHttpParticipantClient = (
 
       const response = yield* client
         .execute(outgoing)
-        .pipe(Effect.mapError(() => new Unavailable({ dependency })));
+        .pipe(
+          Effect.mapError(error =>
+            requestNeverSent(error)
+              ? new Unavailable({ dependency, sent: false })
+              : new Unavailable({ dependency }),
+          ),
+        );
       const text = yield* response.text.pipe(
         Effect.mapError(() => new Unavailable({ dependency })),
       );

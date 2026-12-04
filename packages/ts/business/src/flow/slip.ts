@@ -6,7 +6,7 @@ import { Effect, Schema } from 'effect';
  * flow that started under one grammar finishes under that grammar even after
  * the next one ships.
  */
-export const SLIP_VERSION = 4 as const;
+export const SLIP_VERSION = 5 as const;
 
 /**
  * Every grammar version a stored slip may be written in. A flow started under
@@ -26,8 +26,11 @@ export const SLIP_VERSION = 4 as const;
  *   the walk goes on from that answer — a write that landed is never undone
  *   as if it had not, nor a pivot rolled back; an undoing that fails that way
  *   is tried again within the step's bound before the flow stops `failed`.
+ * - `5` — the same walk, and a step none of whose calls can have reached its
+ *   participant (an open breaker, a full bulkhead, a refused connection) is
+ *   not in doubt: what ran before it is undone, as for a refusal.
  */
-export const SLIP_VERSIONS = [1, 2, 3, SLIP_VERSION] as const;
+export const SLIP_VERSIONS = [1, 2, 3, 4, SLIP_VERSION] as const;
 
 const Call = Schema.Struct({
   method: Schema.Literals(['GET', 'POST', 'PUT', 'PATCH', 'DELETE']),

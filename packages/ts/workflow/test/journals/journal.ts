@@ -42,7 +42,9 @@ export interface JournalCase {
   readonly name: string;
   readonly slip: Slip;
   /** `<step>:<kind>` to how the call fails; anything unlisted succeeds. */
-  readonly refusals?: Readonly<Record<string, 'declined' | 'unavailable'>>;
+  readonly refusals?: Readonly<
+    Record<string, 'declined' | 'unavailable' | 'unsent'>
+  >;
   /**
    * `<step>:<kind>` to how many calls fail `unavailable` before the
    * participant answers — a participant that comes back.
@@ -167,6 +169,8 @@ export const recordCommands = async (
               if (refusal === 'declined') return Effect.fail(new Declined({}));
               if (refusal === 'unavailable')
                 return Effect.fail(new Unavailable({}));
+              if (refusal === 'unsent')
+                return Effect.fail(new Unavailable({ sent: false }));
               return Effect.succeed({ id: `${step.step}-1` });
             },
           }),

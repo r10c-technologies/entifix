@@ -12,12 +12,14 @@ import {
   JsonBody,
   problemOf,
   Timeout,
+  Unavailable,
 } from '@entifix/core';
 import {
   BulkheadTag,
   CircuitBreakerTag,
   flowEvent,
   type FlowEventName,
+  neverSent,
   On,
   OutboxDrainTag,
   OutboxTag,
@@ -267,6 +269,11 @@ const groupsOf = (steps: readonly SlipStep[]): readonly SlipStep[][] => {
  *   that answer; one that refuses is compensated as any refusal is, and one
  *   that never answers stops the flow `failed` there, undoing nothing. An
  *   undoing that fails that way is tried again before the flow stops.
+ * - Under grammar 5, a step none of whose calls can have reached its
+ *   participant — every attempt refused by an open breaker or a full
+ *   bulkhead, or by a connection that was never made — did not happen, so
+ *   what ran before it is undone as for a refusal, rather than the flow
+ *   stopping in doubt over a write that cannot have landed.
  * - A `wait` step parks the flow on a durable deferred its signal completes,
  *   raced with a durable clock when it names `timeoutMs`; it may name a
  *   `correlation`, so a sender that knows the order rather than the flow can
@@ -296,6 +303,12 @@ interface Grammar {
    * again on a durable clock before the flow stops `failed` (v4).
    */
   readonly resolvesDoubt: boolean;
+  /**
+   * Whether a step whose every call provably never reached its participant —
+   * a breaker open, a bulkhead full, a connection refused — is treated as
+   * refused rather than in doubt, so what ran before it is undone (v5).
+   */
+  readonly knowsUnsent: boolean;
 }
 
 const walkSlip = (slip: Slip, grammar: Grammar) =>
@@ -398,10 +411,24 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
         const breaker = yield* CircuitBreakerTag;
         const bulkhead = yield* BulkheadTag;
         const timedOut = () => Effect.fail(new Timeout({ dependency: key }));
+        // Whether any attempt may have reached the participant — one that
+        // failed other than unsent, or one cut off on the wire by a bound. The
+        // last attempt's failure speaks for the step only when none could have
+        // (v5); a step's own bound ending is a timeout, never unsent.
+        let reached = false;
+        const unsent = (failure: EntifixFailure): EntifixFailure =>
+          grammar.knowsUnsent && reached && neverSent(failure)
+            ? new Unavailable({ dependency: key })
+            : failure;
         return yield* breaker
           .guard(key)(
             bulkhead.withPermit(key)(
               attempt.pipe(
+                Effect.onInterrupt(() =>
+                  Effect.sync(() => {
+                    reached = true;
+                  }),
+                ),
                 Effect.timeoutOrElse({
                   duration: bounds.attemptTimeoutMs,
                   orElse: timedOut,
@@ -410,6 +437,11 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
             ),
           )
           .pipe(
+            Effect.tapError(failure =>
+              Effect.sync(() => {
+                if (!neverSent(failure)) reached = true;
+              }),
+            ),
             On(Failure.isFamily('technical')).retry({
               key: { dependency: key },
               idempotent: true,
@@ -418,6 +450,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
               duration: bounds.stepTimeoutMs,
               orElse: timedOut,
             }),
+            Effect.mapError(unsent),
           );
       });
 
@@ -599,6 +632,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
         const key = step.participant ?? 'participant';
         const bounds = { ...dials, ...options.dialsFor?.(key) };
         const resumes = resumesWithin(bounds);
+        let reached = false;
         for (let resume = first; ; resume++) {
           if (resume > first || first > 0)
             yield* DurableClock.sleep({
@@ -610,7 +644,9 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           const failure = Cause.findErrorOption(exit.cause);
           if (Option.isNone(failure) || !waitingCanFix(failure.value))
             return { refused: Option.getOrUndefined(failure) } as const;
-          if (resume >= resumes) return { unresolved: failure.value } as const;
+          if (!neverSent(failure.value)) reached = true;
+          if (resume >= resumes)
+            return { unresolved: failure.value, reached } as const;
         }
       });
 
@@ -692,7 +728,16 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
             if (compensatable) done.push(step);
             return;
           }
-          if ('unresolved' in resolved) inDoubt = step;
+          // Under v5 a step no call of which ever left was not done, and is
+          // undone as a refusal would be: only one that may have landed is
+          // in doubt.
+          if (
+            'unresolved' in resolved &&
+            (!grammar.knowsUnsent ||
+              resolved.reached ||
+              !neverSent(failed.value.failure))
+          )
+            inDoubt = step;
         }
         return yield* Effect.failCause(exit.cause);
       });
@@ -784,24 +829,35 @@ const INTERPRETERS = {
       announcesCommittedWaits: false,
       rollsForward: false,
       resolvesDoubt: false,
+      knowsUnsent: false,
     }),
   2: (slip: Slip) =>
     walkSlip(slip, {
       announcesCommittedWaits: true,
       rollsForward: false,
       resolvesDoubt: false,
+      knowsUnsent: false,
     }),
   3: (slip: Slip) =>
     walkSlip(slip, {
       announcesCommittedWaits: true,
       rollsForward: true,
       resolvesDoubt: false,
+      knowsUnsent: false,
     }),
   4: (slip: Slip) =>
     walkSlip(slip, {
       announcesCommittedWaits: true,
       rollsForward: true,
       resolvesDoubt: true,
+      knowsUnsent: false,
+    }),
+  5: (slip: Slip) =>
+    walkSlip(slip, {
+      announcesCommittedWaits: true,
+      rollsForward: true,
+      resolvesDoubt: true,
+      knowsUnsent: true,
     }),
 } as const satisfies Record<Slip['slipVersion'], (slip: Slip) => unknown>;
 

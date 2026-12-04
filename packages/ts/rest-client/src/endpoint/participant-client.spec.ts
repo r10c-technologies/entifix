@@ -280,6 +280,59 @@ describe('makeHttpParticipantClient', () => {
     });
   });
 
+  it('says a request that never left was not sent, and leaves any other unknown', async () => {
+    const failingWith = (
+      reason: (
+        request: HttpClientRequest.HttpClientRequest,
+      ) => HttpClientError.HttpClientError['reason'],
+    ) =>
+      makeHttpParticipantClient(
+        HttpClient.make(request =>
+          Effect.fail(
+            new HttpClientError.HttpClientError({ reason: reason(request) }),
+          ),
+        ),
+        participants,
+      );
+    // What Node's fetch raises for a port nobody listens on.
+    const refused = Object.assign(new AggregateError([], ''), {
+      code: 'ECONNREFUSED',
+    });
+    const reset = Object.assign(new Error('socket hang up'), {
+      code: 'ECONNRESET',
+    });
+
+    expect(
+      await run(
+        failingWith(
+          request =>
+            new HttpClientError.TransportError({
+              request,
+              cause: new TypeError('fetch failed', { cause: refused }),
+            }),
+        ).call(callOf()),
+      ),
+    ).toMatchObject({ failure: { _tag: 'Unavailable', sent: false } });
+    expect(
+      await run(
+        failingWith(
+          request => new HttpClientError.InvalidUrlError({ request }),
+        ).call(callOf()),
+      ),
+    ).toMatchObject({ failure: { _tag: 'Unavailable', sent: false } });
+    const unknown = await run(
+      failingWith(
+        request =>
+          new HttpClientError.TransportError({
+            request,
+            cause: new TypeError('fetch failed', { cause: reset }),
+          }),
+      ).call(callOf()),
+    );
+    expect(unknown).toMatchObject({ failure: { _tag: 'Unavailable' } });
+    expect(unknown).not.toMatchObject({ failure: { sent: false } });
+  });
+
   it('is provided as the participant client over the host’s HttpClient', async () => {
     const layer = HttpParticipantClientLayer(participants).pipe(
       Layer.provide(
