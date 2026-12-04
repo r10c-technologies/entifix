@@ -6,6 +6,7 @@ import {
   EntityId,
   isUseCaseAvailable,
   useCase,
+  type UseCaseAvailableWhen,
 } from '../../index.js';
 
 const PARCEL_STATES = ['waiting', 'sent', 'refused', 'returned'] as const;
@@ -60,7 +61,7 @@ class SendParcelUC {}
 })
 class TrackParcelUC {}
 
-const declare = (availableWhen: { member: string; in: readonly string[] }) =>
+const declare = (availableWhen: UseCaseAvailableWhen) =>
   useCase({
     entity: Parcel,
     key: 'return',
@@ -167,5 +168,43 @@ describe('isUseCaseAvailable', () => {
     expect(isUseCaseAvailable(send, undefined)).toBe(false);
     expect(isUseCaseAvailable(send, {})).toBe(false);
     expect(isUseCaseAvailable(send, { state: 3 })).toBe(false);
+  });
+});
+
+describe('availableWhen with several conditions', () => {
+  const notReturned = { member: 'state', notIn: ['returned'] } as const;
+
+  it('offers a verb only on a record that meets every condition', () => {
+    const descriptor = {
+      availableWhen: [
+        { member: 'state', in: ['sent', 'refused'] },
+        { member: 'state', notIn: ['refused'] },
+      ],
+    } as const;
+    expect(isUseCaseAvailable(descriptor, { state: 'sent' })).toBe(true);
+    expect(isUseCaseAvailable(descriptor, { state: 'refused' })).toBe(false);
+    expect(isUseCaseAvailable(descriptor, { state: 'waiting' })).toBe(false);
+    expect(isUseCaseAvailable(descriptor, undefined)).toBe(false);
+  });
+
+  it('lets an exclusion pass a record whose member holds no state at all', () => {
+    const descriptor = { availableWhen: notReturned };
+    expect(isUseCaseAvailable(descriptor, {})).toBe(true);
+    expect(isUseCaseAvailable(descriptor, { state: 'sent' })).toBe(true);
+    expect(isUseCaseAvailable(descriptor, { state: 'returned' })).toBe(false);
+  });
+
+  it('checks every condition where it is declared', () => {
+    expect(() => declare([notReturned])).not.toThrow();
+    expect(() => declare([])).toThrow(/declares an empty `availableWhen`/);
+    expect(() => declare({ member: 'state', notIn: [] })).toThrow(
+      /an exclusion of no state refuses nothing/,
+    );
+    expect(() =>
+      declare([notReturned, { member: 'state', notIn: ['lost'] }]),
+    ).toThrow(/names "lost", which "state" does not hold/);
+    expect(() => declare([{ member: 'note', notIn: ['x'] }])).toThrow(
+      /no enum member by that name/,
+    );
   });
 });

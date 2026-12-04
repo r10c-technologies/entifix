@@ -1,9 +1,10 @@
 import { Entity, EntityConstructor } from '../../types/Entity.js';
 import { extractMetaUseCases } from '../helpers/index.js';
 import type {
-  UseCaseAvailability,
+  UseCaseAvailableWhen,
   UseCaseBinding,
   UseCaseCell,
+  UseCaseCondition,
   UseCaseConfirm,
   UseCaseHierarchy,
   UseCasePlacement,
@@ -33,7 +34,7 @@ export interface UseCaseDescriptor extends UseCaseHierarchy {
   /** The verb Undo runs, by key. */
   inverse?: string;
   /** The states a record must be in for the verb to be offered on it. */
-  availableWhen?: UseCaseAvailability;
+  availableWhen?: UseCaseAvailableWhen;
   /**
    * The form a surface opens to ask for this verb's {@link takesInput}, by
    * name; the host supplies it. Without one, a verb that takes input is
@@ -104,12 +105,31 @@ export function describeEntityUseCases<TEntity extends Entity>(
   }));
 }
 
+/** The conditions of a verb's `availableWhen`, one or several, as a list. */
+export function useCaseConditions(
+  availableWhen: UseCaseAvailableWhen | undefined,
+): readonly UseCaseCondition[] {
+  if (availableWhen === undefined) return [];
+  return isConditionList(availableWhen) ? availableWhen : [availableWhen];
+}
+
+const isConditionList = (
+  availableWhen: UseCaseAvailableWhen,
+): availableWhen is readonly UseCaseCondition[] => Array.isArray(availableWhen);
+
+/** Whether `record` meets one condition: holds a state of `in`, or none of `notIn`. */
+const meets = (record: object, condition: UseCaseCondition) => {
+  const state = (record as Readonly<Record<string, unknown>>)[condition.member];
+  return 'in' in condition
+    ? typeof state === 'string' && condition.in.includes(state)
+    : typeof state !== 'string' || !condition.notIn.includes(state);
+};
+
 /**
  * Whether a surface offers `descriptor` on `record`: always, for a verb that
- * declares no {@link UseCaseAvailability}; otherwise only once the record has
- * arrived and its member holds one of the declared states. A record still in
- * flight offers none of its state-bound verbs, rather than all of them for a
- * moment.
+ * declares no {@link UseCaseAvailableWhen}; otherwise only once the record has
+ * arrived and meets every declared condition. A record still in flight offers
+ * none of its state-bound verbs, rather than all of them for a moment.
  *
  * Presentation only — the verb's handler is what refuses an illegal move.
  */
@@ -117,11 +137,8 @@ export function isUseCaseAvailable(
   descriptor: Pick<UseCaseDescriptor, 'availableWhen'>,
   record: object | undefined,
 ): boolean {
-  const availability = descriptor.availableWhen;
-  if (availability === undefined) return true;
+  const conditions = useCaseConditions(descriptor.availableWhen);
+  if (conditions.length === 0) return true;
   if (record === undefined) return false;
-  const state = (record as Readonly<Record<string, unknown>>)[
-    availability.member
-  ];
-  return typeof state === 'string' && availability.in.includes(state);
+  return conditions.every(condition => meets(record, condition));
 }
