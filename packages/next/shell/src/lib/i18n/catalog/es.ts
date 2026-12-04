@@ -109,6 +109,37 @@ export const shell = {
     sessions: 'Sesiones',
     signOut: 'Cerrar sesión',
   },
+  /** A sheet import: an optional question, the file, and its review (ADR 0037). */
+  sheetImport: {
+    steps: {
+      choice: 'Opciones',
+      file: 'Archivo',
+      preview: 'Revisión',
+    },
+    choice: {
+      question: '¿Cómo quieres importar?',
+    },
+    file: {
+      prompt:
+        'Elige una hoja CSV o Excel con un registro por fila. La primera fila lleva los encabezados de la plantilla.',
+      label: 'Hoja',
+      template: 'Descargar la plantilla',
+      reading: 'Leyendo la hoja…',
+      read: '{{file}}: {{ready}} filas listas, {{rejected}} con problemas.',
+      unreadable:
+        'No se pudo leer este archivo. Guárdalo como CSV o como Excel (.xlsx).',
+      required: 'Elige una hoja con al menos una fila que se pueda importar.',
+    },
+    preview: {
+      prompt: 'Revisa lo que se importará antes de confirmar.',
+      ready: 'Filas que se importarán: {{count}}',
+      rejected: 'Filas que no se importarán: {{count}}',
+      row: 'Fila',
+      column: 'Columna',
+      reason: 'Motivo',
+      failed: 'La importación no se completó.',
+    },
+  },
   workspace: {
     copyLink: 'Copiar enlace',
     empty:

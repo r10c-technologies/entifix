@@ -1,6 +1,7 @@
 export * from './entity-api/index.js';
 export * from './health/health-registry.js';
 export * from './idempotency/index.js';
+export * from './import/index.js';
 export * from './repository/config.repository.js';
 export * from './repository/entity.repository.js';
 export * from './repository/entity-facet-counter.js';

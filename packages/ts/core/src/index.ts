@@ -37,6 +37,7 @@ export * from './query/fold.js';
 export * from './query/in-memory-query.js';
 export * from './query/relevance.js';
 export * from './rsql/index.js';
+export * from './sheet/index.js';
 export * from './shortcut/chord.js';
 export * from './types/BulkOutcome.js';
 export * from './types/Entity.js';

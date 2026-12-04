@@ -20,6 +20,7 @@ export type {
   AccountLabelKey,
   AccountLink,
 } from './lib/session/account-links.js';
+export * from './lib/sheet-import/index.js';
 export * from './lib/wizard/index.js';
 export * from './lib/workspace/index.js';
 
