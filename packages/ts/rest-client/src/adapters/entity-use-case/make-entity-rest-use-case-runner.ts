@@ -4,6 +4,8 @@ import {
   type EntityConstructor,
   type EntityUseCaseRunner,
   extractMetaEntity,
+  formatIdempotencyKey,
+  IDEMPOTENCY_KEY_HEADER,
   ProtocolFailure,
   toWireSelection,
 } from '@entifix/core';
@@ -24,6 +26,14 @@ import type { BuildEntityRestOptions } from '../entity-rest/types.js';
  * body, so a screen shows the coded message rather than a generic error. A
  * verb that starts a flow answers `202 flowAccepted` and runs as pending; any
  * other success is settled with the `data` of what the service answered.
+ *
+ * ⚠️ **Every call carries its own `Idempotency-Key`.** A verb's route may be
+ * remembered at the edge (`idempotent: 'edge'`), and the shell refuses such a
+ * request without a key (`idempotencyKeyMissing`) — so a runner that sent none
+ * could reach no such verb at all, while a hermetic suite that stubs the
+ * service never noticed. The key is minted once per call, so a transport retry
+ * inside it is the same request; a second click is a second decision and gets
+ * a key of its own. A route that is not idempotent ignores the header.
  */
 export const makeEntityRestUseCaseRunner = <TEntity extends Entity>(
   entityConstructor: EntityConstructor<TEntity>,
@@ -33,6 +43,11 @@ export const makeEntityRestUseCaseRunner = <TEntity extends Entity>(
   const name = metaEntity.key ?? metaEntity.name;
   const baseUrl = (id?: string) =>
     adapterMixins.buildEntityBaseUrl(configuration, { uriConfig }, name, id);
+  const keyed = () => ({
+    [IDEMPOTENCY_KEY_HEADER]: formatIdempotencyKey(
+      globalThis.crypto.randomUUID(),
+    ),
+  });
 
   return {
     run: (useCase, id, payload) =>
@@ -48,9 +63,9 @@ export const makeEntityRestUseCaseRunner = <TEntity extends Entity>(
           // A verb's input travels as its JSON body; a verb that takes none
           // is posted empty, as it always was.
           ...(payload === undefined
-            ? {}
+            ? { headers: keyed() }
             : {
-                headers: { 'Content-Type': 'application/json' },
+                headers: { ...keyed(), 'Content-Type': 'application/json' },
                 body: payload,
               }),
         });
@@ -68,7 +83,7 @@ export const makeEntityRestUseCaseRunner = <TEntity extends Entity>(
         }>({
           method: 'POST',
           url: `${url}/${useCase.key}`,
-          headers: { 'Content-Type': 'application/json' },
+          headers: { ...keyed(), 'Content-Type': 'application/json' },
           body: { selection: toWireSelection(selection) },
         });
         // A bulk answer is a `bulkOutcome` envelope, one outcome per record in

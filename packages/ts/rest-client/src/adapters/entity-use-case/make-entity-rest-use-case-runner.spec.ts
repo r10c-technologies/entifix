@@ -183,6 +183,42 @@ describe('makeEntityRestUseCaseRunner', () => {
     expect(outcomes).toEqual([{ id: 'o-1', ok: true }]);
   });
 
+  it('carries an Idempotency-Key on every call, a fresh one each time', async () => {
+    const keys: (string | null)[] = [];
+    const remember = ({ request }: { request: Request }) => {
+      keys.push(request.headers.get('idempotency-key'));
+    };
+    server.use(
+      http.post(`${BASE_URL}/:id/:verb`, args => {
+        remember(args);
+        return HttpResponse.json({ meta: { type: 'entity' }, data: {} });
+      }),
+      http.post(`${BASE_URL}/publish-all`, args => {
+        remember(args);
+        return HttpResponse.json({
+          meta: { type: 'bulkOutcome', entity: 'offering' },
+          data: [],
+        });
+      }),
+    );
+
+    await Effect.runPromise(runner.run(verb('approve', 'entity'), 'o-1'));
+    await Effect.runPromise(runner.run(verb('approve', 'entity'), 'o-1'));
+    await Effect.runPromise(
+      runner.run(verb('set-unit', 'entity'), 'o-1', { unit: 'M' }),
+    );
+    await Effect.runPromise(
+      runner.bulk(verb('publish-all', 'collection'), {
+        mode: 'ids',
+        ids: new Set(['o-1']),
+      }),
+    );
+
+    // An RFC 9651 String, as the shell's edge parses it.
+    for (const key of keys) expect(key).toMatch(/^"[0-9a-f-]{36}"$/);
+    expect(new Set(keys).size).toBe(4);
+  });
+
   it('refuses a bulk answer that is not a bulkOutcome envelope', async () => {
     server.use(
       http.post(`${BASE_URL}/publish-all`, () =>
