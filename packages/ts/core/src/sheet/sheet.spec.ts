@@ -121,10 +121,11 @@ describe('sheetCsv', () => {
     const csv = sheetCsv(layout, 'es', [
       { name: 'Tubo, 1"', price: '12.50' },
       { name: ' Codo', price: '3', note: 'dos\nlíneas' },
+      { name: 'Grifo', price: '9', note: '100=1.25; 500=1.10' },
     ]);
 
     expect(csv).toBe(
-      'Nombre,Precio,Nota\n"Tubo, 1""",12.50,\n" Codo",3,"dos\nlíneas"\n',
+      'Nombre,Precio,Nota\n"Tubo, 1""",12.50,\n" Codo",3,"dos\nlíneas"\nGrifo,9,"100=1.25; 500=1.10"\n',
     );
   });
 

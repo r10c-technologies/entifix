@@ -193,9 +193,12 @@ export const currencyDigits = (currency: string): number | undefined => {
     : undefined;
 };
 
-/** A field quoted as RFC 4180 has it, when it holds anything that needs it. */
+/**
+ * A field quoted as RFC 4180 has it, when it holds anything that needs it —
+ * a `;` too, which a Spanish-locale spreadsheet splits a CSV on.
+ */
 const csvField = (value: string): string =>
-  /[",\r\n]/.test(value) || value !== value.trim()
+  /[",;\r\n]/.test(value) || value !== value.trim()
     ? `"${value.replaceAll('"', '""')}"`
     : value;
 
