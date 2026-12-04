@@ -3,7 +3,6 @@ import {
   type Entity,
   type EntityConstructor,
   envelopeEntityName,
-  type Invalid,
   serializeEntity,
   type StoreFailure,
 } from '@entifix/core';
@@ -28,7 +27,7 @@ export const writeRecordOnce = <T extends Entity>(
   db: Db,
   entity: EntityConstructor<T>,
   record: T,
-): Effect.Effect<T, StoreFailure | Invalid> =>
+): Effect.Effect<T, StoreFailure> =>
   Effect.gen(function* () {
     const collection = envelopeEntityName(entity);
     const outcome = yield* units.forDatabase(db).run(

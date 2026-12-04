@@ -56,6 +56,15 @@ export interface InterpretedSheet<Row, C extends string = string> {
   readonly unread: readonly SheetProblem<C>[];
 }
 
+/** An interpreted sheet, and what keeps it as a whole from being read. */
+export type InterpretedSheetWhole<
+  Row,
+  C extends string = string,
+> = InterpretedSheet<Row, C> & {
+  /** What keeps the sheet as a whole from being read (row 1). */
+  readonly sheetProblems: readonly SheetProblem<C>[];
+};
+
 /** What the file step keeps in the draft: the sheet read, and its key. */
 export interface ReadSheet<
   Row,
@@ -120,14 +129,14 @@ export interface SheetImportWizardProps<Row, C extends string, Payload> {
   readonly templateFileName: (sheetLocale: string) => string;
   /** The cells of a chosen file — CSV or a workbook's first sheet. */
   readonly readTable: (file: File) => Promise<readonly (readonly unknown[])[]>;
-  /** The table as rows and problems, in the person's locale. */
+  /**
+   * The table as rows and problems, in the person's locale — at once, or
+   * after reading what the rows may name (the brands a catalog knows, say).
+   */
   readonly interpret: (
     table: readonly (readonly unknown[])[],
     locale: string,
-  ) => InterpretedSheet<Row, C> & {
-    /** What keeps the sheet as a whole from being read (row 1). */
-    readonly sheetProblems: readonly SheetProblem<C>[];
-  };
+  ) => InterpretedSheetWhole<Row, C> | Promise<InterpretedSheetWhole<Row, C>>;
   readonly payloadOf: (
     sheet: ReadSheet<Row, C>,
     choice: string | undefined,
@@ -141,6 +150,11 @@ export interface SheetImportWizardProps<Row, C extends string, Payload> {
     sheet: ReadSheet<Row, C>,
     choice: string | undefined,
   ) => ReactNode;
+  /**
+   * More a refused row's reason says, after the refusal's own words — the
+   * values a cell may hold, say, rather than leave a person guessing.
+   */
+  readonly problemNote?: (problem: SheetProblem<C>) => ReactNode;
   /** Where the import's record is, for a host that does not say otherwise. */
   readonly recordHref: (id: string) => string;
   /** A step the host opened at — a workspace tab's third address segment. */
@@ -457,7 +471,7 @@ function FileStep<Row, C extends string, Payload>({
     setReading(true);
     setUnreadable(false);
     try {
-      const { sheetProblems: whole, ...read } = interpret(
+      const { sheetProblems: whole, ...read } = await interpret(
         await readTable(file),
         locale,
       );
@@ -548,6 +562,7 @@ function PreviewStep<Row, C extends string, Payload>({
   wizardKey,
   layout,
   summary,
+  problemNote,
   copyKey,
   sheet,
   chosen,
@@ -601,7 +616,12 @@ function PreviewStep<Row, C extends string, Payload>({
                       <td>
                         {columnLabel(layout, sheetLocale, problem.column)}
                       </td>
-                      <td>{translateKey(`errors:${problem.code}`)}</td>
+                      <td>
+                        {translateKey(`errors:${problem.code}`)}
+                        {problemNote === undefined ? null : (
+                          <> {problemNote(problem)}</>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

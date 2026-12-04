@@ -290,6 +290,26 @@ describe('SheetImportWizard', () => {
     expect(await screen.findByLabelText('Hoja')).toBeTruthy();
   });
 
+  it('waits on an interpretation that reads first, and notes a refusal', async () => {
+    render(
+      <SheetImportWizard
+        {...propsOf({
+          interpret: (table, locale) =>
+            Promise.resolve(interpret(table, locale)),
+          problemNote: problem => `(${String(problem.column)} ok: 1–9)`,
+        })}
+      />,
+    );
+
+    await choose('good.csv');
+    await screen.findByTestId('widget-import-read');
+    await userEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+    expect(
+      (await screen.findByTestId('widget-import-rejected')).parentElement
+        ?.textContent,
+    ).toContain('(price ok: 1–9)');
+  });
+
   it('reviews a clean sheet with no table of refusals', async () => {
     render(<SheetImportWizard {...propsOf()} />);
 
