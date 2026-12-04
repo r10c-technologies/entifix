@@ -11,6 +11,7 @@
 - Revised: 2026-12-02 — a flow's ending (`flow.stranded`, `flow.failed`) is announced at the version past every step's, as `flow.completed` always was; it shared its step's ordinal with the `flow.suspended` or `flow.waiting` before it, so a projection keeping the newest version read a stranded flow as suspended forever
 - Revised: 2026-12-03 — a participant finishes a keyed write whose caller went away and remembers its answer (`requireIdempotencyKey`), so the resolve replays it; interrupted with its caller, it left the key in flight until it expired, and a runner killed mid-claim had every resolve told `idempotencyKeyInFlight` until the step's bound was spent — found by r10c's live pass killing a runner mid-adjustment
 - Revised: 2026-12-04 — slip grammar 5: a step no call of which can have left this process (an open breaker, a full bulkhead, a refused connection) is not in doubt, and what ran before it is undone; grammar 4 stopped such a flow `failed` and left its claim held — found by r10c's live pass killing the refund's participant under a counter return (r10c #824)
+- Revised: 2026-12-04 — a compensated flow's `flow.failed` says so (`compensated: true`), so a projection of the bus can tell a flow that left nothing behind from one stopped half-way; both had read `failed` to every reader but the engine's own status store — found by r10c's live pass
 - Area: adapters
 - Read when: running a multi-step flow, deciding where a flow survives its process dying, adding a wait, a child flow or a join to a flow, bumping the `effect` pin, or about to import `effect/workflow` or `effect/cluster`
 
@@ -113,7 +114,10 @@ the slip, branching on `slipVersion` — not one workflow per flow:
   reported as a plain `unavailable`; the resolve loop keeps the same mark
   across dispatches. A step none of whose calls was ever sent is undone as a
   refusal would be — what ran before it compensated, the flow `compensated` —
-  and only one that may have landed stops the flow in doubt. A step's own
+  and only one that may have landed stops the flow in doubt. A compensated
+  flow is still announced as `flow.failed`, since its caller's write did not
+  happen and the failure says why, and the event carries `compensated: true`
+  so a reader that only hears the bus can say the flow left nothing behind. A step's own
   bound ending is a timeout, never unsent, since an attempt was on the wire
   or about to be.
 - **After the commit point** the flow rolls forward, never back, and it does

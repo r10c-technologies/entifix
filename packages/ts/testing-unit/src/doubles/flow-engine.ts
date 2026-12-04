@@ -140,6 +140,7 @@ export const makeFakeFlowEngine = (
             run.state = 'compensated';
             announce(run, 'flow.failed', step.step, {
               failure: failureOf(error),
+              compensated: true,
             });
           } else {
             run.state = 'suspended';

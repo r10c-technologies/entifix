@@ -356,6 +356,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
       step: string,
       ordinal: number,
       failure?: EntifixFailure,
+      compensated?: true,
     ) =>
       Activity.make({
         name: `announce:${name}:${step}`,
@@ -384,6 +385,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
                         category: failure.category,
                       },
                     }),
+                ...(compensated === undefined ? {} : { compensated }),
               },
             }),
           ),
@@ -797,7 +799,7 @@ const walkSlip = (slip: Slip, grammar: Grammar) =>
           state: 'compensated',
           step: step.step,
         });
-        yield* announce('flow.failed', step.step, ending, failure);
+        yield* announce('flow.failed', step.step, ending, failure, true);
         return 'compensated' as const;
       }
 
