@@ -75,6 +75,20 @@ interface V1EventRow {
   readonly creationDate?: string;
 }
 
+/**
+ * How the invitation mail reads. Both optional: without them the instance's
+ * own login UI and its own name are used.
+ */
+export interface ZitadelInviteOptions {
+  /**
+   * Where the mail's link points, with Zitadel's placeholders — `{{.UserID}}`,
+   * `{{.Code}}`, `{{.OrgID}}` — for a host that serves its own landing page.
+   */
+  readonly urlTemplate?: string;
+  /** The application name the mail says the user is invited to. */
+  readonly applicationName?: string;
+}
+
 export interface ZitadelManagement {
   findUserByEmail(
     email: string,
@@ -95,6 +109,19 @@ export interface ZitadelManagement {
   ): Effect.Effect<void, ProviderFailure>;
   /** Compensating delete. Used when a provisioning half-write must be undone. */
   deleteUser(userId: string): Effect.Effect<void, ProviderFailure>;
+  /**
+   * Ask the instance to mail the user an invitation: a one-time code that
+   * lets them set their own first credential. The mail is Zitadel's, through
+   * whatever SMTP the instance is configured with, so a host never sees the
+   * code and never sets a password for anyone.
+   *
+   * Calling it again replaces the earlier code: a lost or expired invitation
+   * is re-sent, not stacked.
+   */
+  createInviteCode(
+    userId: string,
+    options?: ZitadelInviteOptions,
+  ): Effect.Effect<void, ProviderFailure>;
   /**
    * Lifecycle events the instance recorded, oldest first, from a cursor.
    *
@@ -292,6 +319,23 @@ export const makeZitadelManagement = (
     call<unknown>('DELETE', `/v2/users/${userId}`).pipe(Effect.asVoid);
 
   /**
+   * `sendCode` rather than `returnCode`: the code goes to the user's inbox and
+   * never through the host, which is the same line `createHuman` draws by
+   * taking no password on the admin path.
+   */
+  const createInviteCode = (userId: string, options?: ZitadelInviteOptions) =>
+    call<unknown>('POST', `/v2/users/${userId}/invite_code`, {
+      sendCode: {
+        ...(options?.urlTemplate === undefined
+          ? {}
+          : { urlTemplate: options.urlTemplate }),
+        ...(options?.applicationName === undefined
+          ? {}
+          : { applicationName: options.applicationName }),
+      },
+    }).pipe(Effect.asVoid);
+
+  /**
    * ⚠️ **Snake_case, and that is the API rather than a slip.** The admin event
    * search takes `event_types`, `creation_date` and `asc` while every other
    * call in this module takes camelCase — the v1 surface and the v2 surface do
@@ -339,6 +383,7 @@ export const makeZitadelManagement = (
     updateProfile,
     setActive,
     deleteUser,
+    createInviteCode,
     searchEvents,
   };
 };

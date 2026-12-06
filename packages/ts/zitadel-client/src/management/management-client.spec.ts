@@ -350,6 +350,47 @@ describe('deleteUser', () => {
   });
 });
 
+describe('createInviteCode', () => {
+  it('asks the instance to mail the code, never to return it', async () => {
+    answers({ details: {} });
+
+    await Effect.runPromise(
+      management().createInviteCode('user-5', {
+        urlTemplate: 'https://office.test/invite?u={{.UserID}}&c={{.Code}}',
+        applicationName: 'Shop',
+      }),
+    );
+
+    const call = lastCall();
+    expect(call.method).toBe('POST');
+    expect(call.url).toBe('https://idp.test/v2/users/user-5/invite_code');
+    expect(call.body).toEqual({
+      sendCode: {
+        urlTemplate: 'https://office.test/invite?u={{.UserID}}&c={{.Code}}',
+        applicationName: 'Shop',
+      },
+    });
+  });
+
+  it('leaves the mail to the instance defaults when nothing is said', async () => {
+    answers({ details: {} });
+
+    await Effect.runPromise(management().createInviteCode('user-5'));
+
+    expect(lastCall().body).toEqual({ sendCode: {} });
+  });
+
+  it('fails loudly when the provider refuses', async () => {
+    answers({ message: 'user not found' }, false, 404);
+
+    const error = await Effect.runPromise(
+      Effect.flip(management().createInviteCode('user-404')),
+    );
+
+    expect(error.message).toMatch(/user not found/);
+  });
+});
+
 describe('ZitadelManagementLayer', () => {
   it('binds the tag a composition root asks for', async () => {
     // The seam auth-service wires: a missing binding must be a compile error
