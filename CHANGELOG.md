@@ -1,3 +1,13 @@
+## 0.23.28 (2026-12-06)
+
+### 🚀 Features
+
+- **core:** verbs carry an Idempotency-Key, and availableWhen takes several conditions ([#373](https://github.com/r10c-technologies/entifix/pull/373))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.27 (2026-12-04)
 
 ### 🚀 Features
