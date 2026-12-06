@@ -1,3 +1,17 @@
+## 0.24.0 (2026-12-06)
+
+### 🚀 Features
+
+- ⚠️ browser entries reach no effect, and lean entries reach no client barrel ([#375](https://github.com/r10c-technologies/entifix/pull/375))
+
+### ⚠️ Breaking Changes
+
+- browser entries reach no effect, and lean entries reach no client barrel ([#375](https://github.com/r10c-technologies/entifix/pull/375))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.23.28 (2026-12-06)
 
 ### 🚀 Features

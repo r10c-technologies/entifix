@@ -1,6 +1,6 @@
 {
   "name": "@entifix/amqp",
-  "version": "0.23.28",
+  "version": "0.24.0",
   "description": "RabbitMQ connection and health probe, and an optional event bus for @entifix/transactions with retry and quarantine.",
   "license": "MIT",
   "repository": {
