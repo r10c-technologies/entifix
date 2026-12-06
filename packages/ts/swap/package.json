@@ -1,6 +1,6 @@
 {
   "name": "@entifix/swap",
-  "version": "0.23.28",
+  "version": "0.24.0",
   "description": "Run a consumer of @entifix/* against a local entifix checkout before it is released, refuse a commit made on top of one, keep it out of the Nx cache, and put the release back.",
   "license": "MIT",
   "repository": {
