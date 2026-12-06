@@ -13,6 +13,8 @@ import {
   MetaUseCase,
   MetaUseCaseBinding,
   type UseCaseAvailability,
+  type UseCaseAvailableWhen,
+  type UseCaseCondition,
 } from '../meta-entities/meta-use-case/index.js';
 
 declare global {
@@ -141,7 +143,7 @@ export function appendMetaUseCase<TEntity extends Entity>(
 function assertAvailability(
   target: EntityConstructor<Entity>,
   { key, binding, alsoAt }: MetaUseCase,
-  availableWhen: UseCaseAvailability,
+  availableWhen: UseCaseAvailableWhen,
 ) {
   const where = `Use case "${key}" on ${target.name}`;
   // A selection carries no states, so the collection surfaces offer every
@@ -154,12 +156,32 @@ function assertAvailability(
       `${where} declares \`availableWhen\` and sits on no record: a selection carries no states, so nothing would read them.`,
     );
   }
-  assertStates(
-    where,
-    target,
-    availableWhen,
-    'a verb that is never offered is a verb to delete',
-  );
+  const conditions = Array.isArray(availableWhen)
+    ? (availableWhen as readonly UseCaseCondition[])
+    : [availableWhen as UseCaseCondition];
+  if (conditions.length === 0) {
+    throw new Error(
+      `${where} declares an empty \`availableWhen\`: leave it out for a verb offered in every state.`,
+    );
+  }
+  for (const condition of conditions) {
+    if ('in' in condition) {
+      assertStates(
+        where,
+        target,
+        condition,
+        'a verb that is never offered is a verb to delete',
+      );
+    } else {
+      // An exclusion of nothing excludes nothing: a condition to delete.
+      assertStates(
+        where,
+        target,
+        { member: condition.member, in: condition.notIn },
+        'an exclusion of no state refuses nothing',
+      );
+    }
+  }
 }
 
 /**

@@ -82,6 +82,29 @@ export interface UseCaseAvailability {
 }
 
 /**
+ * The states a verb is refused from: the record's `member` holds none of
+ * `notIn`, and an absent member holds none. What a verb needs when the state
+ * that forbids it is one a record may never have taken — an order adjusted
+ * once is adjusted no more, and one never adjusted holds no adjustment state
+ * at all.
+ */
+export interface UseCaseExclusion {
+  member: string;
+  notIn: readonly string[];
+}
+
+/** One condition on a record's state: a state it holds, or one it must not. */
+export type UseCaseCondition = UseCaseAvailability | UseCaseExclusion;
+
+/**
+ * When a verb is offered on a record: one condition, or several that must all
+ * hold — the order still waits for its payment, *and* it holds no adjustment
+ * already taken. Presentation only, as {@link UseCaseAvailability} says.
+ */
+export type UseCaseAvailableWhen =
+  UseCaseCondition | readonly UseCaseCondition[];
+
+/**
  * How much weight a surface gives a verb. One `primary` per surface — the
  * thing the surface is for — and every other verb `default`; a second primary
  * on one surface throws when it renders
@@ -164,7 +187,7 @@ export interface MetaUseCaseOptions<
    * {@link UseCaseAvailability}. Refused on an `unbound` verb, which has no
    * record to be in a state.
    */
-  availableWhen?: UseCaseAvailability;
+  availableWhen?: UseCaseAvailableWhen;
   /** Names a form a surface should open instead of acting immediately. */
   form?: string;
   /**
@@ -214,7 +237,7 @@ export class MetaUseCase {
   readonly confirm?: UseCaseConfirm;
   readonly reversible?: UseCaseReversible;
   readonly inverse?: string;
-  readonly availableWhen?: UseCaseAvailability;
+  readonly availableWhen?: UseCaseAvailableWhen;
   readonly emphasis?: UseCaseEmphasis;
   readonly priority?: number;
   readonly rowInline?: true;

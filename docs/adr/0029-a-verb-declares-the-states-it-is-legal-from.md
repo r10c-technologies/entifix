@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-11-13
 - Revised: 2026-11-24 by [#327](https://github.com/r10c-technologies/entifix/issues/327) — Save and Delete take the same declaration (§6), the service refuses them from it (§7), and §4 says where presentation ends.
+- Revised: 2026-12-04 — a verb's `availableWhen` may list several conditions that must all hold, and a condition may name the states a verb is refused from (`notIn`), which an absent member passes (§1).
 - Area: ui
 - Read when: a record's form offers a Save its service always refuses, a released or closed record still renders editable inputs, a hand-written status check refuses an update or a delete, a record's form offers every verb whatever its status, a button that applies to one status sits beside three that apply to others, a verb the record has moved past is still clickable, focus falls to `<body>` after a verb runs, or about to disable a button with a tooltip explaining why it does not apply
 
@@ -33,10 +34,21 @@ what a surface needs is only the answer for one verb.
 wire alias — and `in` lists the states the verb applies to. It is copied onto
 the served `UseCaseDescriptor` like every other presentation field.
 
+A verb may also list several conditions, all of which must hold, and a
+condition may name the states the verb is refused from instead:
+`{ member, notIn }`. A member that holds no state at all passes an exclusion,
+which is what a state a record may never take needs. An order waiting for
+payment is adjusted once: `[{ member: 'status', in: ['awaiting-payment'] },
+{ member: 'adjustmentStatus', notIn: ['accepted', 'applied'] }]` offers the
+verb on an order never adjusted, whose `adjustmentStatus` is absent. The list
+and `notIn` are for verbs only. `writableWhen` and `deletableWhen` stay a
+single `{ member, in }`, because every adapter conditions its write on them
+(§6).
+
 **2. It is checked where it is declared.** A member that is not an enum
 accessor of the entity, an empty `in`, a state the member does not hold, or
-`availableWhen` on a verb with no record-bound cell — `unbound`, or over a
-selection alone — throws at load, naming the verb. A
+an empty list or `notIn`, or `availableWhen` on a verb with no record-bound
+cell — `unbound`, or over a selection alone — throws at load, naming the verb. A
 misspelt state would otherwise hide the verb on every record, which reads as a
 missing grant rather than a typo.
 
