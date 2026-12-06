@@ -1,4 +1,7 @@
-import { densityCookie, THEME_COOKIE } from '@entifix/react-controls';
+import {
+  densityCookie,
+  THEME_COOKIE,
+} from '@entifix/react-controls/primitives';
 
 /** A request's cookies, as `cookies()` from `next/headers` answers them. */
 export interface CookieReader {

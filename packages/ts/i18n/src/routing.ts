@@ -22,4 +22,4 @@ export {
   type NegotiateLocaleInput,
   parseAcceptLanguage,
   splitLocalePath,
-} from '@entifix/core';
+} from '@entifix/core/i18n';

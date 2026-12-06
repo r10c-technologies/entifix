@@ -3,7 +3,7 @@ import {
   defineLocales,
   type Locale,
   type LocaleDefinition,
-} from '@entifix/core';
+} from '@entifix/core/i18n';
 import i18next, {
   type i18n,
   type Namespace,

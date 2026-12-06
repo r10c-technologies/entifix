@@ -1,4 +1,4 @@
-import { registerFallbackCatalog } from '@entifix/react-controls';
+import { registerFallbackCatalog } from '@entifix/react-controls/catalogs';
 
 import { shell as enShell } from './en.js';
 import { shell as esShell } from './es.js';

@@ -5,7 +5,7 @@ import {
   type Formatters,
   type Locale,
   makeFormatters,
-} from '@entifix/core';
+} from '@entifix/core/i18n';
 import {
   createContext,
   type PropsWithChildren,

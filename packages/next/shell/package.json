@@ -44,6 +44,24 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
+    "./catalogs": {
+      "@entifix/source": "./src/catalogs.ts",
+      "types": "./dist/catalogs.d.ts",
+      "import": "./dist/catalogs.js",
+      "default": "./dist/catalogs.js"
+    },
+    "./confirm-action": {
+      "@entifix/source": "./src/confirm-action.ts",
+      "types": "./dist/confirm-action.d.ts",
+      "import": "./dist/confirm-action.js",
+      "default": "./dist/confirm-action.js"
+    },
+    "./pending-flows": {
+      "@entifix/source": "./src/pending-flows.ts",
+      "types": "./dist/pending-flows.d.ts",
+      "import": "./dist/pending-flows.js",
+      "default": "./dist/pending-flows.js"
+    },
     "./server": {
       "@entifix/source": "./src/server.ts",
       "types": "./dist/server.d.ts",

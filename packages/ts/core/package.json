@@ -22,6 +22,18 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./failure-guards": {
+      "@entifix/source": "./src/failure/guards.ts",
+      "types": "./dist/failure/guards.d.ts",
+      "import": "./dist/failure/guards.js",
+      "default": "./dist/failure/guards.js"
+    },
+    "./i18n": {
+      "@entifix/source": "./src/i18n/index.ts",
+      "types": "./dist/i18n/index.d.ts",
+      "import": "./dist/i18n/index.js",
+      "default": "./dist/i18n/index.js"
     }
   },
   "files": [

@@ -13,6 +13,15 @@ export interface RegisteredFailure {
   /** The RFC 9457 `type` URI. */
   readonly type: string;
   readonly failureClass: FailureClass;
+  /**
+   * The failure's own fields, encoded by this class — what its problem body
+   * carries beside the envelope. Built where the class is defined, so a reader
+   * that only needs the fields (a browser translating an error) reaches them
+   * without importing the codec itself.
+   */
+  readonly encodeFields: (
+    failure: unknown,
+  ) => Readonly<Record<string, unknown>>;
 }
 
 /**

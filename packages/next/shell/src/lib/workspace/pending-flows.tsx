@@ -1,6 +1,9 @@
 'use client';
 
-import { LiveUpdatesProvider, useToasts } from '@entifix/react-controls';
+import {
+  LiveUpdatesProvider,
+  useToasts,
+} from '@entifix/react-controls/primitives';
 import {
   type FlowStatusRead,
   makePendingFlowStore,

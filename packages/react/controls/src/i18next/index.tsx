@@ -1,6 +1,6 @@
 'use client';
 
-import { type Locale, makeFormatters } from '@entifix/core';
+import { type Locale, makeFormatters } from '@entifix/core/i18n';
 import { createI18n, sharedFallbackI18n } from '@entifix/i18n';
 import type { i18n as I18nInstance } from 'i18next';
 import { type PropsWithChildren, useMemo } from 'react';

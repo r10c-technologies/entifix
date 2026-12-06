@@ -1,10 +1,7 @@
 'use client';
 
-import {
-  type EntityFieldDescriptor,
-  isFailure,
-  problemOf,
-} from '@entifix/core';
+import type { EntityFieldDescriptor } from '@entifix/core';
+import { failureFields } from '@entifix/core/failure-guards';
 import { useCallback, useMemo } from 'react';
 
 import { useTranslateKey } from './i18n-context.js';
@@ -83,33 +80,10 @@ export function useEntityNoun(): (
   );
 }
 
-const ENVELOPE: ReadonlySet<string> = new Set([
-  'type',
-  'title',
-  'status',
-  'code',
-  'category',
-  'detail',
-  'instance',
-  'traceId',
-]);
-
-/**
- * A failure's own fields — `slug` on a `DuplicateSlug`, `entity` on a
- * `NotFound` — as a catalog sentence interpolates them: what its problem body
- * carries beside the envelope. Anything that is not a typed failure has none.
- */
-export const failureFields = (failure: unknown): Record<string, unknown> =>
-  isFailure(failure)
-    ? Object.fromEntries(
-        Object.entries(problemOf(failure)).filter(
-          ([key]) => !ENVELOPE.has(key),
-        ),
-      )
-    : {};
-
 /** {@link failureFields}, memoised on the failure. */
-export function useFailureFields(failure: unknown): Record<string, unknown> {
+export function useFailureFields(
+  failure: unknown,
+): Readonly<Record<string, unknown>> {
   return useMemo(() => failureFields(failure), [failure]);
 }
 

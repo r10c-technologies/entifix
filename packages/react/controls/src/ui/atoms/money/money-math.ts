@@ -1,4 +1,5 @@
-import { formattingLocale, type MoneyFormat } from '@entifix/core';
+import type { MoneyFormat } from '@entifix/core';
+import { formattingLocale } from '@entifix/core/i18n';
 
 export type MoneyUnit = MoneyFormat['unit'];
 
