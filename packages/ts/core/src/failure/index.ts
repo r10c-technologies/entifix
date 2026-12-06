@@ -12,6 +12,7 @@ import {
 import { lookupFailure, registeredFailures } from './registry.js';
 
 export * from './failure.js';
+export * from './fields.js';
 export * from './generic.js';
 export * from './predicates.js';
 export * from './problem.js';

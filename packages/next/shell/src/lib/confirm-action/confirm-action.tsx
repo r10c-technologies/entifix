@@ -1,6 +1,10 @@
 'use client';
 
-import { Button, type ConfirmDialogProps, useT } from '@entifix/react-controls';
+import {
+  Button,
+  type ConfirmDialogProps,
+  useT,
+} from '@entifix/react-controls/primitives';
 import { type ReactNode, useActionState, useId, useRef } from 'react';
 
 import {

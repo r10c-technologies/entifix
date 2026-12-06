@@ -8,6 +8,7 @@ import {
   familyOf,
   TECHNICAL_CATEGORIES,
 } from './failure.js';
+import { failureFields } from './fields.js';
 import {
   Contention,
   Declined,
@@ -222,6 +223,43 @@ describe('the predicates', () => {
         predicate.condition(new SlugTaken({ slug: 'a' })),
       ),
     ).toBe(true);
+  });
+});
+
+describe('failureFields', () => {
+  it('reads a failure’s own fields, without the problem envelope', () => {
+    expect(failureFields(new NotFound({ entity: 'brand' }))).toEqual({
+      entity: 'brand',
+    });
+    expect(failureFields(new DuplicateKey({}))).toEqual({});
+  });
+
+  it('encodes the same fields the problem body carries', () => {
+    const failure = new SlugTaken({ slug: 'aurora' });
+    expect(failureFields(failure)).toEqual({ slug: 'aurora' });
+    expect(problemOf(failure)).toMatchObject(failureFields(failure));
+  });
+
+  it('has nothing to say about what is not a failure', () => {
+    expect(failureFields(new Error('plain'))).toEqual({});
+    expect(failureFields(undefined)).toEqual({});
+  });
+
+  it('has no fields for a code nothing registered', () => {
+    expect(
+      failureFields({ _tag: 'Ghost', code: 'specGhost', category: 'conflict' }),
+    ).toEqual({});
+  });
+
+  it('has no fields for a value its class cannot encode', () => {
+    expect(
+      failureFields({
+        _tag: 'SlugTaken',
+        code: 'specSlugTaken',
+        category: 'conflict',
+        slug: 42,
+      }),
+    ).toEqual({});
   });
 });
 

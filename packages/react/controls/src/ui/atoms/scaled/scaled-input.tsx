@@ -1,6 +1,6 @@
 'use client';
 
-import { formatScaled, parseScaled } from '@entifix/core';
+import { formatScaled, parseScaled } from '@entifix/core/i18n';
 import { useEffect, useId, useState } from 'react';
 
 import { useT } from '../../../i18n/index.js';

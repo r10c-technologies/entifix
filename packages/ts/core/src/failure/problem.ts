@@ -5,6 +5,7 @@ import {
   type EntifixFailure,
   FAILURE_CATEGORIES,
 } from './failure.js';
+import { failureFields } from './fields.js';
 import { ProtocolFailure } from './generic.js';
 import { failureTypeUri, lookupFailure } from './registry.js';
 
@@ -39,30 +40,6 @@ export interface ProblemOptions {
 }
 
 /**
- * The failure's own fields, encoded by the class that registered its code.
- *
- * ⚠️ Encoded through the **registered** class, not the instance's
- * constructor, so a failure decoded elsewhere encodes the same way. A failure
- * whose code nothing registered — impossible through the definers — encodes
- * with no fields rather than leaking whatever it carries.
- */
-const encodedFields = (
-  failure: EntifixFailure,
-): Readonly<Record<string, unknown>> => {
-  const registered = lookupFailure(failure.code);
-  if (registered === undefined) return {};
-  const encoded = Schema.encodeUnknownExit(
-    registered.failureClass as unknown as Schema.Codec<unknown, unknown>,
-  )(failure);
-  if (Exit.isFailure(encoded)) return {};
-  const { _tag: _ignored, ...fields } = encoded.value as Record<
-    string,
-    unknown
-  >;
-  return fields;
-};
-
-/**
  * The problem body a failure answers with.
  *
  * `detail` is the failure's `message` when it has one, and is never
@@ -73,7 +50,7 @@ export const problemOf = (
   failure: EntifixFailure,
   options: ProblemOptions = {},
 ): Problem => ({
-  ...encodedFields(failure),
+  ...failureFields(failure),
   type: failureTypeUri(failure.code),
   title: failure._tag,
   status: options.status ?? defaultStatus(failure.category),

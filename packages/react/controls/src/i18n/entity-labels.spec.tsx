@@ -1,11 +1,10 @@
 import type { EntityFieldDescriptor } from '@entifix/core';
-import { DuplicateKey, NotFound } from '@entifix/core';
+import { NotFound } from '@entifix/core';
 import { render, renderHook, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
 import { I18nProvider } from '../i18next/index.js';
 import {
-  failureFields,
   useEntityNoun,
   useEnumLabel,
   useErrorMessage,
@@ -214,19 +213,7 @@ describe('useErrorMessage', () => {
   });
 });
 
-describe('failureFields', () => {
-  it('reads a failure’s own fields, without the problem envelope', () => {
-    expect(failureFields(new NotFound({ entity: 'brand' }))).toEqual({
-      entity: 'brand',
-    });
-    expect(failureFields(new DuplicateKey({}))).toEqual({});
-  });
-
-  it('has nothing to say about what is not a failure', () => {
-    expect(failureFields(new Error('plain'))).toEqual({});
-    expect(failureFields(undefined)).toEqual({});
-  });
-
+describe('useFailureFields', () => {
   it('is memoised on the failure through useFailureFields', () => {
     const failure = new NotFound({ entity: 'brand' });
     const { result, rerender } = renderHook(() => useFailureFields(failure));

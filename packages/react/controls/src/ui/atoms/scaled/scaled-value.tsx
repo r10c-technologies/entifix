@@ -1,4 +1,4 @@
-import { formatScaled } from '@entifix/core';
+import { formatScaled } from '@entifix/core/i18n';
 
 export interface ScaledValueProps {
   /** The stored integer. */

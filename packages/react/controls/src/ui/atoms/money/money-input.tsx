@@ -1,6 +1,10 @@
 'use client';
 
-import { formattingLocale, parseScaled, scaledToDecimal } from '@entifix/core';
+import {
+  formattingLocale,
+  parseScaled,
+  scaledToDecimal,
+} from '@entifix/core/i18n';
 import { useEffect, useState } from 'react';
 
 import {

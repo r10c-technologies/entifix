@@ -1,6 +1,6 @@
 'use client';
 
-import { formatScaled, parseScaled, scaledToDecimal } from '@entifix/core';
+import { formatScaled, parseScaled, scaledToDecimal } from '@entifix/core/i18n';
 import { type KeyboardEvent, useEffect, useId, useState } from 'react';
 
 import { useLocale, useT } from '../../../i18n/index.js';

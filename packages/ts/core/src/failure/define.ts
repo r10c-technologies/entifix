@@ -1,4 +1,4 @@
-import { Schema } from 'effect';
+import { Exit, Schema } from 'effect';
 
 import {
   type FailureCategory,
@@ -8,6 +8,26 @@ import {
   RESERVED_FIELDS,
 } from './failure.js';
 import { failureTypeUri, registerFailure } from './registry.js';
+
+/**
+ * Encodes an instance through the class that registered its code, dropping
+ * `_tag`. A value the class cannot encode has no fields rather than leaking
+ * whatever it carries.
+ */
+const encodeFieldsOf = (failureClass: unknown) => {
+  const encode = Schema.encodeUnknownExit(
+    failureClass as Schema.Codec<unknown, unknown>,
+  );
+  return (failure: unknown): Readonly<Record<string, unknown>> => {
+    const encoded = encode(failure);
+    if (Exit.isFailure(encoded)) return {};
+    const { _tag: _ignored, ...fields } = encoded.value as Record<
+      string,
+      unknown
+    >;
+    return fields;
+  };
+};
 
 export interface FailureOptions<Fields> {
   /**
@@ -95,6 +115,7 @@ export const defineFailure =
       family: familyOf(category),
       type: failureTypeUri(code),
       failureClass: Base as unknown as FailureClass,
+      encodeFields: encodeFieldsOf(Base),
     });
 
     return Base;
