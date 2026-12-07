@@ -1,4 +1,5 @@
 import {
+  type ActingMark,
   DEADLINE_HEADER,
   deadlineFromHeader,
   DeadlineTag,
@@ -323,3 +324,28 @@ export const logMechanismOutcome = (
     _tag,
   ).pipe(Effect.annotateLogs({ ...fields, ...typed }));
 };
+
+/**
+ * The log and span key an acting session's requests are annotated with
+ * ([ADR 0039](../../../../docs/adr/0039-an-acting-session-is-marked-and-the-host-decides-what-it-means.md)):
+ * every line a handler logs and the request's span name the host's record of
+ * the act, so an audit reads a request back to it.
+ */
+export const ACTING_ANNOTATION = 'acting.id';
+
+/**
+ * Annotate `effect` — the guarded request — with an acting session's mark, or
+ * leave it as it is for an ordinary session. The guards call it; it lives
+ * here because the shell's request outcome is the one place a request's logs
+ * are annotated — never a mechanism (ADR 0013).
+ */
+export const annotateActing = <A, E, R>(
+  acting: ActingMark | undefined,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> =>
+  acting === undefined
+    ? effect
+    : Effect.andThen(
+        Effect.annotateCurrentSpan(ACTING_ANNOTATION, acting.id),
+        effect.pipe(Effect.annotateLogs(ACTING_ANNOTATION, acting.id)),
+      );

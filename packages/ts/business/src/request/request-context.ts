@@ -1,3 +1,4 @@
+import type { ActingMark } from '@entifix/core';
 import { Context } from 'effect';
 
 import type { TokenClaims } from '../tokens/token-service.js';
@@ -56,6 +57,12 @@ export interface RequestPrincipal {
    * grant: a variant requires an entitlement before its predicate is read.
    */
   readonly entitlements?: readonly string[];
+  /**
+   * The acting session's mark, off the verified token — absent on every
+   * ordinary session (ADR 0039). The guards annotate each request with its
+   * `id` and pass it to the policy; what it permits is the host's decision.
+   */
+  readonly acting?: ActingMark;
   readonly attributes: Readonly<Record<string, unknown>>;
 }
 

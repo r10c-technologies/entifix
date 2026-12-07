@@ -27,7 +27,7 @@ import {
   Unavailable,
 } from '@entifix/core';
 import { makeInMemoryIdempotencyStore } from '@entifix/testing-unit';
-import { Context, Effect, Layer, Redacted, Schema } from 'effect';
+import { Context, Effect, Layer, Redacted, References, Schema } from 'effect';
 import { HttpRouter, HttpServer, HttpServerRequest } from 'effect/http';
 import { HttpApiBuilder, HttpApiSecurity, OpenApi } from 'effect/http-api';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -40,6 +40,7 @@ import {
 } from '../auth/require-service-crossing.js';
 import { IDEMPOTENT_REPLAY_HEADER } from '../idempotency.js';
 import { defaultFailurePolicy, extendFailurePolicy } from '../respond.js';
+import { ACTING_ANNOTATION } from '../respond.js';
 import { buildApi, endpointGroup, endpointsOf, serveApi } from './build-api.js';
 import { FleetTokenTag } from './guards.js';
 
@@ -118,6 +119,18 @@ const me = defineEndpoint({
   method: 'GET',
   path: '/api/me',
   success: Schema.Struct({ userId: Schema.String }),
+  errors: [],
+  guard: { kind: 'session' },
+});
+
+const mark = defineEndpoint({
+  name: 'mark',
+  method: 'GET',
+  path: '/api/mark',
+  success: Schema.Struct({
+    acting: Schema.NullOr(Schema.String),
+    annotated: Schema.NullOr(Schema.String),
+  }),
   errors: [],
   guard: { kind: 'session' },
 });
@@ -319,6 +332,17 @@ const groups = [
     implement(me, () =>
       Effect.map(RequestPrincipalTag, who => ({ userId: String(who.userId) })),
     ),
+    implement(mark, () =>
+      Effect.gen(function* () {
+        const who = yield* RequestPrincipalTag;
+        const annotations = yield* References.CurrentLogAnnotations;
+        const annotated = annotations[ACTING_ANNOTATION];
+        return {
+          acting: who.acting?.id ?? null,
+          annotated: typeof annotated === 'string' ? annotated : null,
+        };
+      }),
+    ),
     implement(secret, () => Effect.succeed('the secret')),
     implement(tenant, () => OrganizationIdTag),
     implement(reserve, () =>
@@ -379,7 +403,11 @@ const fakeTokens = TokenServiceTag.of({
     }),
 });
 
-const tokenFor = (roles: readonly string[], organization?: string) =>
+const tokenFor = (
+  roles: readonly string[],
+  organization?: string,
+  acting?: unknown,
+) =>
   JSON.stringify({
     userId: 'user-1',
     subject: 'user-1',
@@ -388,7 +416,16 @@ const tokenFor = (roles: readonly string[], organization?: string) =>
     ...(organization === undefined
       ? {}
       : { activeOrganizationId: organization }),
+    // A malformed mark is part of what the spec sends, so it is cast here.
+    ...(acting === undefined
+      ? {}
+      : { acting: acting as TokenClaims['acting'] }),
   } satisfies TokenClaims);
+
+const staticPolicy = makeStaticPolicyDecision({
+  admin: ['spec:secret:read'],
+  user: [],
+});
 
 const CROSSING_SECRET = 'crossing-secret';
 const FLEET_SECRET = 'fleet-secret';
@@ -398,10 +435,13 @@ const routes = serveApi(api, groups, { policy }).pipe(
   Layer.provide(
     Layer.mergeAll(
       Layer.succeed(TokenServiceTag, fakeTokens),
-      Layer.succeed(
-        PolicyDecisionTag,
-        makeStaticPolicyDecision({ admin: ['spec:secret:read'], user: [] }),
-      ),
+      Layer.succeed(PolicyDecisionTag, {
+        // A host policy giving the acting mark a meaning: `deny` refuses
+        // everything, which is how the spec sees the mark reach the decision.
+        decide: request =>
+          request.subject.acting?.mode !== 'deny' &&
+          staticPolicy.decide(request),
+      }),
       Layer.succeed(ServiceCrossingTokenTag, CROSSING_SECRET),
       Layer.succeed(
         ServiceCrossingCallersTag,
@@ -444,8 +484,12 @@ const call = async (path: string, init: RequestInit = {}) => {
   };
 };
 
-const session = (roles: readonly string[], organization?: string) => ({
-  cookie: `${ACCESS_COOKIE}=${encodeURIComponent(tokenFor(roles, organization))}`,
+const session = (
+  roles: readonly string[],
+  organization?: string,
+  acting?: unknown,
+) => ({
+  cookie: `${ACCESS_COOKIE}=${encodeURIComponent(tokenFor(roles, organization, acting))}`,
 });
 
 describe('a business failure', () => {
@@ -823,6 +867,47 @@ describe('the guards', () => {
     expect(answer.status).toBe(401);
   });
 
+  it('carry an acting mark to the handler and annotate its logs with the id', async () => {
+    const acting = await call('/api/mark', {
+      headers: session(['user'], 'org-7', {
+        id: 'crossing-9',
+        mode: 'read',
+        endsAt: 1_900_000_000,
+      }),
+    });
+    const ordinary = await call('/api/mark', { headers: session(['user']) });
+    const malformed = await call('/api/mark', {
+      headers: session(['user'], 'org-7', { id: 'crossing-9' }),
+    });
+
+    expect(acting.body).toEqual({
+      acting: 'crossing-9',
+      annotated: 'crossing-9',
+    });
+    expect(ordinary.body).toEqual({ acting: null, annotated: null });
+    expect(malformed.body).toEqual({ acting: null, annotated: null });
+  });
+
+  it('hand the acting mark to the policy with the roles', async () => {
+    const denied = await call('/api/secret', {
+      headers: session(['admin'], 'org-7', {
+        id: 'crossing-9',
+        mode: 'deny',
+        endsAt: 1_900_000_000,
+      }),
+    });
+    const read = await call('/api/secret', {
+      headers: session(['admin'], 'org-7', {
+        id: 'crossing-9',
+        mode: 'read',
+        endsAt: 1_900_000_000,
+      }),
+    });
+
+    expect(denied.status).toBe(403);
+    expect(read.status).toBe(200);
+  });
+
   it('let a fleet endpoint through on the shared token only', async () => {
     const without = await call('/api/lookup');
     const withToken = await call('/api/lookup', {
@@ -913,7 +998,7 @@ describe('idempotency', () => {
 describe('the built API', () => {
   it('lists its endpoints as METHOD /path', () => {
     expect(endpointsOf(groups)).toContain('POST /api/slug/:slug');
-    expect(endpointsOf(groups)).toHaveLength(20);
+    expect(endpointsOf(groups)).toHaveLength(21);
   });
 
   it('refuses two endpoints on one method and path', () => {

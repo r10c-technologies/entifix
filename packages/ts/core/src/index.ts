@@ -26,6 +26,7 @@ export * from './entity-definition/validate/index.js';
 export * from './envelope/index.js';
 export * from './failure/index.js';
 export * from './hierarchy/index.js';
+export * from './http/acting-mark.js';
 export * from './http/session-cookies.js';
 export * from './i18n/index.js';
 export * from './idempotency/index.js';
