@@ -37,6 +37,7 @@ import {
 import { type SharedToken, tokenMatches } from '../auth/shared-token.js';
 import { withVerifiedContext } from '../auth/verified-context.js';
 import { requireIdempotencyKey } from '../idempotency.js';
+import { annotateActing } from '../respond.js';
 
 /**
  * The guard an endpoint was declared with, as an endpoint annotation, so one
@@ -105,7 +106,11 @@ const permitted = (who: RequestPrincipal, guard: EndpointGuard) =>
 
 const asCaller = (who: RequestPrincipal, httpEffect: AnyEffect) =>
   withVerifiedContext(who, () =>
-    Effect.provideService(httpEffect, RequestPrincipalTag, who),
+    Effect.provideService(
+      annotateActing(who.acting, httpEffect),
+      RequestPrincipalTag,
+      who,
+    ),
   );
 
 const sessionGuard: Middleware = (httpEffect, options) =>

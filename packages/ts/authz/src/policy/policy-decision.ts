@@ -1,3 +1,4 @@
+import type { ActingMark } from '@entifix/core';
 import { Context } from 'effect';
 
 import {
@@ -11,6 +12,12 @@ import { can, type GrantTable } from './can.js';
 export interface PolicySubject {
   readonly roles: readonly string[];
   readonly attributes?: Readonly<Record<string, unknown>>;
+  /**
+   * The acting session's mark, when the caller holds one (ADR 0039). The
+   * static policy ignores it; a host that gives `mode` a meaning wraps that
+   * policy and reads it here — the one place every decision passes.
+   */
+  readonly acting?: ActingMark;
 }
 
 /**

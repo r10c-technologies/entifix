@@ -76,7 +76,10 @@ import {
 import { Effect, Option, Schema } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
-import { resolveRequestPrincipal } from '../auth/require-principal.js';
+import {
+  policySubjectOf,
+  resolveRequestPrincipal,
+} from '../auth/require-principal.js';
 import {
   assertCompositionsDeclared,
   compositionFor,
@@ -434,7 +437,7 @@ export const entityApi = <
           );
           if (
             policy.decide({
-              subject: { roles: principal.roles },
+              subject: policySubjectOf(principal),
               resource,
               action,
             })
@@ -701,7 +704,7 @@ export const entityApi = <
     const allows = (permission: Permission): boolean => {
       const { resource, action } = parsePermission(permission);
       return policy.decide({
-        subject: { roles: principal.roles },
+        subject: policySubjectOf(principal),
         resource,
         action,
       });

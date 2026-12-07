@@ -1,4 +1,4 @@
-import type { EntityId, Internal } from '@entifix/core';
+import type { ActingMark, EntityId, Internal } from '@entifix/core';
 import { Context } from 'effect';
 import { Effect } from 'effect/Effect';
 
@@ -80,6 +80,12 @@ export interface TokenClaims {
    * Like `activeOrganizationId` and `partyRole` this is context, not a grant.
    */
   readonly entitlements?: readonly string[];
+  /**
+   * Present only on an **acting session** — one opened to act for an
+   * organization its holder is no member of (ADR 0039). Like the fields above
+   * it is context, not a grant: the host's policy reads it and decides.
+   */
+  readonly acting?: ActingMark;
   /** Room for a few extra stable claims without a type change. */
   readonly [key: string]: unknown;
 }
