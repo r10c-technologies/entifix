@@ -1,3 +1,13 @@
+## 0.24.2 (2026-12-07)
+
+### 🚀 Features
+
+- **service-shell:** an acting session is marked, and the host's policy reads the mark ([#379](https://github.com/r10c-technologies/entifix/pull/379))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.24.1 (2026-12-07)
 
 ### 🚀 Features
