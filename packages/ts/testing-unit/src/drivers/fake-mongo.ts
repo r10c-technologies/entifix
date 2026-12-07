@@ -240,25 +240,34 @@ const unwind = (docs: Document[], spec: unknown): Document[] => {
   });
 };
 
-/** `$group` by one field, counting with `{ $sum: 1 }`; a missing key is `null`. */
+/**
+ * `$group` by one field with one `$sum`: of `1`, which counts, or of a field
+ * (`'$qty'`), which totals it — a missing or non-numeric value adds nothing. A
+ * missing key is `null`.
+ */
 const group = (docs: Document[], spec: unknown): Document[] => {
   const { _id: key, ...accumulators } = isPlainObject(spec) ? spec : {};
   const field = fieldOf(key, '$group');
   const entries = Object.entries(accumulators);
-  if (
-    entries.length !== 1 ||
-    !isPlainObject(entries[0][1]) ||
-    entries[0][1]['$sum'] !== 1
-  ) {
+  const sum =
+    entries.length === 1 && isPlainObject(entries[0][1])
+      ? entries[0][1]['$sum']
+      : undefined;
+  if (sum !== 1 && (typeof sum !== 'string' || !sum.startsWith('$'))) {
     throw new TypeError(
-      'fake mongo: $group supports one accumulator, { $sum: 1 }',
+      "fake mongo: $group supports one accumulator, { $sum: 1 } or { $sum: '$field' }",
     );
   }
-  const [counted] = entries[0];
+  const summed = sum === 1 ? undefined : fieldOf(sum, '$sum');
+  const [counted] = entries[0] as [string, unknown];
   const tally = new Map<unknown, number>();
   for (const doc of docs) {
     const value = doc[field] ?? null;
-    tally.set(value, (tally.get(value) ?? 0) + 1);
+    const term = summed === undefined ? 1 : doc[summed];
+    tally.set(
+      value,
+      (tally.get(value) ?? 0) + (typeof term === 'number' ? term : 0),
+    );
   }
   return Array.from(tally, ([id, count]) => ({ _id: id, [counted]: count }));
 };

@@ -2067,6 +2067,28 @@ describe('makeFakeMongoDb aggregation', () => {
     ]);
   });
 
+  it('totals a field per group, a missing or non-numeric value adding nothing', async () => {
+    const totals = await collectionOf(
+      makeFakeMongoDb({
+        moves: [
+          { sku: 'a', qty: 5 },
+          { sku: 'a', qty: -2 },
+          { sku: 'b', qty: 4 },
+          { sku: 'b' },
+          { sku: 'b', qty: 'x' },
+        ],
+      }),
+      'moves',
+    )
+      .aggregate([{ $group: { _id: '$sku', total: { $sum: '$qty' } } }])
+      .toArray();
+
+    expect(totals).toEqual([
+      { _id: 'a', total: 3 },
+      { _id: 'b', total: 4 },
+    ]);
+  });
+
   it('takes $unwind in its document form too', async () => {
     expect(
       await aggregate([
@@ -2137,8 +2159,12 @@ describe('makeFakeMongoDb aggregation', () => {
     ],
     ['a $group with no accumulator', [{ $group: { _id: '$brand' } }]],
     [
-      'a $group accumulator other than { $sum: 1 }',
-      [{ $group: { _id: '$brand', n: { $sum: '$qty' } } }],
+      'a $group accumulator other than a $sum of 1 or of a field',
+      [{ $group: { _id: '$brand', n: { $sum: 2 } } }],
+    ],
+    [
+      'a $group summing something that is not a field',
+      [{ $group: { _id: '$brand', n: { $sum: 'qty' } } }],
     ],
     ['a $group that is not a document', [{ $group: 'brand' }]],
   ])('refuses %s', async (_, pipeline) => {
