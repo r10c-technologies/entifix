@@ -502,10 +502,22 @@ export const entityApi = <
       });
     });
 
-  const narrowingOf = (caller: EntityApiContext): Narrowing<T> | undefined =>
+  const callerNarrowing = (
+    caller: EntityApiContext,
+  ): Narrowing<T> | undefined =>
     options.narrowing === undefined || caller.verified === undefined
       ? undefined
       : narrowingFor(options.narrowing, caller.verified);
+
+  /** The caller's narrowing, within what every caller reads within. */
+  const narrowingOf = (caller: EntityApiContext): Narrowing<T> | undefined => {
+    const narrowing = callerNarrowing(caller);
+    const where = options.where;
+    if (where === undefined || narrowing === 'nothing') return narrowing;
+    return narrowing === undefined || narrowing === 'unscoped'
+      ? where
+      : { operator: 'and', values: [narrowing, where] };
+  };
 
   const list = Effect.gen(function* () {
     const caller = yield* context;

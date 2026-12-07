@@ -292,6 +292,54 @@ const owned = entityApi(
   { compositions: POLISHING },
 );
 
+/** Ada's gadgets only, for every caller: what a `where` keeps everyone within. */
+const ADAS = {
+  operator: 'and' as const,
+  values: [
+    { property: 'owner' as const, operator: 'eq' as const, value: 'ada' },
+  ],
+};
+
+const kept = entityApi(
+  defineEntityApi(Gadget, 'kept-gadget' as 'gadget', {
+    useCases: gadgetVerbs,
+    verbs: ['list', 'get'],
+    guard: { kind: 'public' },
+    facets: true,
+    where: ADAS,
+  }),
+  { compositions: POLISHING },
+);
+
+const ownedAndKept = entityApi(
+  defineEntityApi(Gadget, 'owned-kept-gadget' as 'gadget', {
+    useCases: gadgetVerbs,
+    verbs: ['list'],
+    guard: { kind: 'organization' },
+    where: ADAS,
+    narrowing: [
+      When(context => context.partyId === 'nobody').use({
+        name: 'nothing',
+        impl: () => 'nothing' as const,
+      }),
+      Otherwise.use({
+        name: 'owner',
+        impl: context => ({
+          operator: 'and' as const,
+          values: [
+            {
+              property: 'owner' as const,
+              operator: 'eq' as const,
+              value: context.partyId ?? '',
+            },
+          ],
+        }),
+      }),
+    ],
+  }),
+  { compositions: POLISHING },
+);
+
 const orders = entityApi(
   defineEntityApi(Order, 'order', {
     verbs: ['create', 'get'],
@@ -664,6 +712,8 @@ beforeAll(async () => {
     endpoints: [
       gadgets,
       owned,
+      kept,
+      ownedAndKept,
       orders,
       notes,
       memos,
@@ -989,6 +1039,42 @@ describe('entityApi under an organization guard and a narrowing', () => {
 
     expect(bob.body?.data).toEqual({ owner: [{ value: 'bob', count: 1 }] });
     expect(nobody.body?.data).toEqual({ owner: [] });
+  });
+});
+
+describe('entityApi with a where every caller reads within', () => {
+  it('keeps an anonymous caller within it, listed, by id and counted', async () => {
+    const page = await call('/api/kept-gadget');
+    const outside = await call('/api/kept-gadget/g2');
+    const inside = await call('/api/kept-gadget/g1');
+    const counts = await call('/api/kept-gadget/$facets?facet=owner');
+
+    expect(page.body?.data.items).toEqual([
+      expect.objectContaining({ id: 'g1', owner: 'ada' }),
+    ]);
+    expect(outside.status).toBe(404);
+    expect(inside.status).toBe(200);
+    expect(counts.body?.data).toEqual({ owner: [{ value: 'ada', count: 1 }] });
+  });
+
+  it('conjoins it with the caller’s narrowing, and leaves nothing nothing', async () => {
+    const asOwner = (partyId: string) =>
+      bearer(['reader'], { activeOrganizationId: 'org-1', partyId });
+    const ada = await call('/api/owned-kept-gadget', {
+      headers: asOwner('ada'),
+    });
+    const bob = await call('/api/owned-kept-gadget', {
+      headers: asOwner('bob'),
+    });
+    const nobody = await call('/api/owned-kept-gadget', {
+      headers: asOwner('nobody'),
+    });
+
+    expect(ada.body?.data.items).toEqual([
+      expect.objectContaining({ id: 'g1' }),
+    ]);
+    expect(bob.body?.data.items).toEqual([]);
+    expect(nobody.body?.data).toMatchObject({ items: [], total: 0 });
   });
 });
 

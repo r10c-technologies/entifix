@@ -6,6 +6,7 @@
 - Revised: 2026-11-18 by [r10c#588](https://github.com/r10c-technologies/r10c/issues/588) — a `crossing` guard may name a `caller`; it then accepts that caller's token from `ServiceCrossingCallersTag` and never the service's own, and a caller the composition did not provide refuses every request.
 - Revised: 2026-11-20 by [#279](https://github.com/r10c-technologies/entifix/issues/279) — `binaryBody` takes raw bytes under a declared set of media types and a size limit, refused `payloadTooLarge` (413) or `unsupportedMediaType` (415) as a problem; `binaryResponse` answers bytes with the headers the handler sets; the REST client sends every body encoding as declared. Multipart is not built.
 - Revised: 2026-11-23 by [r10c#654](https://github.com/r10c-technologies/r10c/issues/654) — the served API is assembled by `serviceApi`, which `makeServerLayer` calls, and `serviceOpenApi` builds the `$openapi` document from it without a server, so a host can publish its fleet's documents at build time.
+- Revised: 2026-12-06 — `where` is a predicate every caller reads within, anonymous ones included, conjoined onto every read, by id or listed, and every count beside any narrowing; a narrowing alone applies only to a verified caller.
 - Area: platform
 - Read when: adding a route to a service, guarding one, writing an error body or a status by hand, building a link to a verb, a client decoding an error by its status, or about to import `effect/http` or `effect/http-api` outside the service shell
 
@@ -186,7 +187,7 @@ endpoint names an undeclared use case.
 
 An entity's endpoints are **declared** where its domain lives and **served**
 by the shell. `defineEntityApi(Entity, entityKey(Entity, 'k'), { verbs, guard,
-narrowing?, facets?, prepare?, override?, useCases? })` and `verbEndpoint` are
+narrowing?, where?, facets?, prepare?, override?, useCases? })` and `verbEndpoint` are
 in `@entifix/business`: a declaration is a value, its handlers take the decoded
 request and the caller, and nothing in it needs HTTP. The shell serves it with
 `entityApi(declaration, { compositions? })` from service-shell — the

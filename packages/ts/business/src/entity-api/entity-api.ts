@@ -141,6 +141,14 @@ export interface EntityApiOptions<T extends Entity, R> {
     | { readonly read: EntityApiGuard; readonly write: EntityApiGuard };
   /** Narrows the reads, and the facet counts, to what this caller may see. */
   readonly narrowing?: NarrowingRules<T>;
+  /**
+   * What every caller reads within, anonymous ones included: a predicate
+   * conjoined onto every read, by id or listed, and every count, beside any
+   * narrowing. For records a store holds and nobody may read at the moment —
+   * a projection keeping a suspended seller's offerings for when they return.
+   * A record outside it is missing to every verb, a write's included.
+   */
+  readonly where?: FilterGroup<T>;
   /** Serve `$facets` beside the list, under the list's guard and narrowing. */
   readonly facets?: boolean;
   /** Runs on every generic create and update, before the save. */
