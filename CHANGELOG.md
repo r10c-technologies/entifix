@@ -1,3 +1,13 @@
+## 0.24.1 (2026-12-07)
+
+### 🚀 Features
+
+- an invitation code, a where every caller reads within, and a fake $group that totals ([#377](https://github.com/r10c-technologies/entifix/pull/377))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.24.0 (2026-12-06)
 
 ### 🚀 Features
