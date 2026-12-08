@@ -12,9 +12,9 @@ pnpm add @entifix/authz effect
 
 ## Entry points
 
-| Import           | What it holds                                                                                                                        |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `@entifix/authz` | `permissionFor`, `permissionForEntity`, `can`, `GrantTable`, `PolicyDecisionTag`, `makeStaticPolicyDecision`, roles and screen types |
+| Import           | What it holds                                                                                                                                                                                                    |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@entifix/authz` | `permissionFor`, `permissionForEntity`, `can`, `grantsAllow`, `GrantTable`, `PolicyDecisionTag`, `makeStaticPolicyDecision` (permits on the role table or a subject's resolved `grants`), roles and screen types |
 
 ---
 

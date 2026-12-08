@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { Permission } from '../values/permission.js';
-import { can, type GrantTable, permissionsOf } from './can.js';
+import { can, grantsAllow, type GrantTable, permissionsOf } from './can.js';
 
 /**
  * A grant table of this package's own.
@@ -54,5 +54,15 @@ describe('can', () => {
 
   it('denies everything against an empty table', () => {
     expect(can({}, ['reader'], 'catalog:product:read')).toBe(false);
+  });
+});
+
+describe('grantsAllow', () => {
+  it('matches a list of granted permissions under the wildcard rule', () => {
+    expect(grantsAllow(['catalog:*:read'], 'catalog:product:read')).toBe(true);
+    expect(grantsAllow(['catalog:*:read'], 'catalog:product:write')).toBe(
+      false,
+    );
+    expect(grantsAllow([], 'catalog:product:read')).toBe(false);
   });
 });

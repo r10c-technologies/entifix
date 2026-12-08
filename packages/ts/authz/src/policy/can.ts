@@ -34,7 +34,15 @@ export const can = (
   grants: GrantTable,
   roles: readonly string[],
   required: Permission,
-): boolean =>
-  permissionsOf(grants, roles).some(granted =>
-    permissionMatches(granted, required),
-  );
+): boolean => grantsAllow(permissionsOf(grants, roles), required);
+
+/**
+ * Whether a list of granted permissions covers `required`, under the same
+ * wildcard rule {@link can} applies to a role's grants. The list may come from
+ * anywhere a host resolves grants — a role table, or permissions an
+ * organization assigned its own staff and the host looked up per request.
+ */
+export const grantsAllow = (
+  granted: readonly Permission[],
+  required: Permission,
+): boolean => granted.some(each => permissionMatches(each, required));

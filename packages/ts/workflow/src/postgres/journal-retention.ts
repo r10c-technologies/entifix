@@ -159,6 +159,11 @@ const purgeAll = (
  * the next one runs — a purge that stopped would look exactly like one with
  * nothing to do. Fails to build with {@link JournalRetentionUnset} when the
  * retention is not stated.
+ *
+ * Not a `startPeriodic` daemon, on purpose: that one is detached and stopped
+ * by the service's shutdown registry, in a drain phase. This purge lives and
+ * dies with the engine's own scope — the tables it purges are the engine's —
+ * and an engine built outside a service shell has no registry to hand it.
  */
 export const JournalPurgeLayer = (options: JournalRetention) =>
   Layer.effectDiscard(

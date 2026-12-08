@@ -1,6 +1,6 @@
-import { ShutdownRegistryTag } from '@entifix/business';
+import { startPeriodic } from '@entifix/business';
 import type { StoreFailure } from '@entifix/core';
-import { Duration, Effect, Fiber, Result } from 'effect';
+import { Duration, Effect, Result } from 'effect';
 
 import {
   aggregateKey,
@@ -244,16 +244,11 @@ export const sweepOutbox = (
  * process's whole interval.
  */
 export const runRelayDaemon = (sweepOnce: Effect.Effect<void>) =>
-  Effect.gen(function* () {
-    const shutdown = yield* ShutdownRegistryTag;
-
-    const daemon = yield* Effect.forkDetach(
-      sweepOnce.pipe(Effect.delay(SWEEP_INTERVAL), Effect.forever),
-    );
-
-    yield* shutdown.register({
-      name: 'outbox-relay',
-      phase: 'flush',
-      run: Fiber.interrupt(daemon).pipe(Effect.andThen(sweepOnce)),
-    });
+  startPeriodic({
+    name: 'outbox-relay',
+    every: SWEEP_INTERVAL,
+    first: 'after-interval',
+    phase: 'flush',
+    pass: sweepOnce,
+    finalPass: true,
   });

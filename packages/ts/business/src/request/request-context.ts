@@ -63,6 +63,14 @@ export interface RequestPrincipal {
    * `id` and pass it to the policy; what it permits is the host's decision.
    */
   readonly acting?: ActingMark;
+  /**
+   * Permissions the host resolved for this caller per request, beside the
+   * ones its `roles` grant — what an organization assigned its own staff,
+   * which no token and no static table can carry. Absent when the host binds
+   * no resolver. Shaped `<domain>:<entity>:<action>` like every permission;
+   * the policy, not a handler, reads it.
+   */
+  readonly grants?: readonly `${string}:${string}:${string}`[];
   readonly attributes: Readonly<Record<string, unknown>>;
 }
 

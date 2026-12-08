@@ -2,11 +2,12 @@ import type { ActingMark } from '@entifix/core';
 import { Context } from 'effect';
 
 import {
+  type Permission,
   type PermissionAction,
   permissionOf,
   type Resource,
 } from '../values/permission.js';
-import { can, type GrantTable } from './can.js';
+import { can, grantsAllow, type GrantTable } from './can.js';
 
 /** The subject half of a policy request — a `Principal` structurally satisfies it. */
 export interface PolicySubject {
@@ -18,6 +19,14 @@ export interface PolicySubject {
    * policy and reads it here — the one place every decision passes.
    */
   readonly acting?: ActingMark;
+  /**
+   * Permissions resolved for this subject per request, beside the ones its
+   * role names grant — a role an organization defined for its own staff is
+   * data no static table can name. The host resolves them before the decision
+   * (service-shell's `PrincipalGrantsTag`), so deciding stays a lookup: the
+   * static policy permits a request either list covers.
+   */
+  readonly grants?: readonly Permission[];
 }
 
 /**
@@ -64,6 +73,11 @@ export class PolicyDecisionTag extends Context.Service<
 export const makeStaticPolicyDecision = (
   grants: GrantTable,
 ): PolicyDecision => ({
-  decide: ({ subject, resource, action }) =>
-    can(grants, subject.roles, permissionOf(resource, action)),
+  decide: ({ subject, resource, action }) => {
+    const required = permissionOf(resource, action);
+    return (
+      can(grants, subject.roles, required) ||
+      grantsAllow(subject.grants ?? [], required)
+    );
+  },
 });

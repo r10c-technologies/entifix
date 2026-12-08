@@ -10,7 +10,7 @@ import {
   TokenServiceTag,
 } from '@entifix/business';
 import { ACCESS_COOKIE, actingMarkOf } from '@entifix/core';
-import { Effect, Option } from 'effect';
+import { Context, Effect, Option } from 'effect';
 import { HttpServerRequest } from 'effect/http';
 
 /** Extract a bearer token from an `Authorization` header, if present. */
@@ -50,6 +50,32 @@ const claimsToPrincipal = (claims: TokenClaims): RequestPrincipal => ({
 });
 
 /**
+ * Resolves the permissions a verified principal holds beyond what its role
+ * names grant — a role an organization defined for its own staff is data, and
+ * a token carrying it would freeze the grant until refresh (entifix ADR 0040).
+ *
+ * Optional: a host that binds none decides on roles alone, exactly as before.
+ * A host that binds one owns its cost — it runs once per verified request, so
+ * a remote lookup belongs behind a cache — and its failure policy: the effect
+ * cannot fail, so a lookup that fails must answer what it grants then, and
+ * fail-closed is answering nothing.
+ */
+export class PrincipalGrantsTag extends Context.Service<
+  PrincipalGrantsTag,
+  (principal: RequestPrincipal) => Effect.Effect<readonly Permission[]>
+>()('@entifix/service-shell/PrincipalGrants') {}
+
+/** `principal` with the grants the host resolves for it, when it binds a resolver. */
+const withGrants = (principal: RequestPrincipal) =>
+  Effect.flatMap(Effect.serviceOption(PrincipalGrantsTag), resolver =>
+    Option.match(resolver, {
+      onNone: () => Effect.succeed(principal),
+      onSome: resolve =>
+        Effect.map(resolve(principal), grants => ({ ...principal, grants })),
+    }),
+  );
+
+/**
  * Resolve the caller's principal from the request, or `None`. Reads the token
  * from the `entifix_at` cookie (the Next app forwards it) or an
  * `Authorization: Bearer` header and verifies it statelessly via
@@ -65,19 +91,25 @@ export const resolveRequestPrincipal = Effect.gen(function* () {
 
   const tokens = yield* TokenServiceTag;
   const claims = yield* tokens.verify(token).pipe(Effect.option);
-  return Option.map(claims, claimsToPrincipal);
+  if (Option.isNone(claims)) {
+    return Option.none<RequestPrincipal>();
+  }
+  return Option.some(yield* withGrants(claimsToPrincipal(claims.value)));
 });
 
 /**
- * What a policy is told about `principal`: its roles and, on an acting
- * session, its mark (ADR 0039). Every decision the shell takes builds its
+ * What a policy is told about `principal`: its roles, the grants the host
+ * resolved for it, and, on an acting session, its mark (ADR 0039). Every decision the shell takes builds its
  * subject here, so a host policy reading the mark sees it on the guard, on
  * `$metadata` and on a verb's affordance alike.
  */
-export const policySubjectOf = (principal: RequestPrincipal): PolicySubject =>
-  principal.acting === undefined
-    ? { roles: principal.roles }
-    : { roles: principal.roles, acting: principal.acting };
+export const policySubjectOf = (
+  principal: RequestPrincipal,
+): PolicySubject => ({
+  roles: principal.roles,
+  ...(principal.acting === undefined ? {} : { acting: principal.acting }),
+  ...(principal.grants === undefined ? {} : { grants: principal.grants }),
+});
 
 /** Whether the policy lets `principal` do what `permission` names. */
 export const permits = (principal: RequestPrincipal, permission: Permission) =>

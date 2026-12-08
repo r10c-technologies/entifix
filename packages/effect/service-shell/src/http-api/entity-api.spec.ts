@@ -1,6 +1,7 @@
 import {
   makeStaticPolicyDecision,
   makeStaticServiceCrossingPolicy,
+  type Permission,
   PolicyDecisionTag,
   ServiceCrossingPolicyTag,
 } from '@entifix/authz';
@@ -50,6 +51,7 @@ import {
   it,
 } from 'vitest';
 
+import { PrincipalGrantsTag } from '../auth/require-principal.js';
 import {
   CROSSING_TOKEN_HEADER,
   ORGANIZATION_HEADER,
@@ -682,7 +684,17 @@ const GRANTS = {
   ],
   reader: ['catalog:gadget:read'],
   user: [],
+  staff: [],
 } as const;
+
+/**
+ * What the host resolves for a `staff` principal: a role its organization
+ * defined, which the static table above cannot name.
+ */
+const STAFF_GRANTS: readonly Permission[] = [
+  'catalog:gadget:read',
+  'catalog:gadget:polish',
+];
 
 const bearer = (
   roles: readonly string[],
@@ -742,6 +754,9 @@ beforeAll(async () => {
       ),
       Layer.succeed(TokenServiceTag, fakeTokens),
       Layer.succeed(PolicyDecisionTag, makeStaticPolicyDecision(GRANTS)),
+      Layer.succeed(PrincipalGrantsTag, principal =>
+        Effect.succeed(principal.roles.includes('staff') ? STAFF_GRANTS : []),
+      ),
       Layer.succeed(ServiceCrossingTokenTag, CROSSING),
       Layer.succeed(
         ServiceCrossingPolicyTag,
@@ -1125,6 +1140,33 @@ describe('a group that serves writes only', () => {
     expect(removed.body?.meta.links).toEqual([
       { rel: 'create', href: '/api/note', method: 'POST' },
     ]);
+  });
+});
+
+describe('grants the host resolves per request', () => {
+  it('decide the guard, $metadata and a verb’s link alike', async () => {
+    const metadata = await call('/api/gadget/$metadata', {
+      headers: bearer(['staff'], { entitlements: ['shine'] }),
+    });
+    const record = await call('/api/gadget/g1', { headers: bearer(['staff']) });
+    const polished = await call('/api/gadget/g1/polish', {
+      method: 'POST',
+      headers: bearer(['staff']),
+    });
+    const written = await call(
+      '/api/gadget/g1',
+      json('PUT', { id: 'g1', name: 'renamed' }, bearer(['staff'])),
+    );
+
+    expect(metadata.body?.data).toMatchObject({ actions: ['read'] });
+    expect(metadata.body?.data.useCases).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: 'polish' })]),
+    );
+    expect(record.body?.meta.links).toContainEqual(
+      expect.objectContaining({ rel: 'polish' }),
+    );
+    expect(polished.body).toEqual({ polished: 'g1' });
+    expect(written.status).toBe(403);
   });
 });
 
