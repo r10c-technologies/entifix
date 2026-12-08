@@ -23,6 +23,8 @@ pnpm add @opentelemetry/api @effect/opentelemetry @opentelemetry/sdk-trace-base 
 | `@entifix/service-shell/observability` | `makeObservabilityLayer` and the OpenTelemetry wiring. Needs `@effect/opentelemetry` and the OpenTelemetry SDK packages                                                                                                                                                                                                                                                                                    |
 | `@entifix/service-shell/testing`       | `serveTestService`, a service on an ephemeral port for a spec                                                                                                                                                                                                                                                                                                                                              |
 
+A member's grants beyond their role reach every guard, `$metadata` and verb through `PrincipalGrantsTag`: optional, and resolved once per request into `RequestPrincipal.grants` when the host binds it.
+
 The runtime and observability halves are optional peers: a package that only declares routes installs neither. The configuration service's URL and credential, and the header and secret that gate `GET /api/$service`, are values the host passes — `loadRemoteConfiguration({ url, headers })` and `makeService({ description: { header, token } })`.
 
 ---
