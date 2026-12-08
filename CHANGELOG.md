@@ -1,3 +1,13 @@
+## 0.24.3 (2026-12-08)
+
+### 🚀 Features
+
+- grants resolved per request, and one periodic daemon ([#381](https://github.com/r10c-technologies/entifix/pull/381))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.24.2 (2026-12-07)
 
 ### 🚀 Features
