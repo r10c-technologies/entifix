@@ -47,6 +47,29 @@ describe('makeStaticPolicyDecision', () => {
     ).toBe(false);
   });
 
+  it('allows an action a resolved grant covers, beside the role table', () => {
+    const policy = makeStaticPolicyDecision(GRANTS);
+    const subject = {
+      roles: ['staff'],
+      grants: [`${CATALOG_DOMAIN}:*:write`] as readonly Permission[],
+    };
+
+    expect(
+      policy.decide({
+        subject,
+        resource: `${CATALOG_DOMAIN}:product`,
+        action: 'write',
+      }),
+    ).toBe(true);
+    expect(
+      policy.decide({
+        subject,
+        resource: 'authn:user-identity',
+        action: 'write',
+      }),
+    ).toBe(false);
+  });
+
   it('ignores resource attributes and context in v1', () => {
     expect(
       policy.decide({

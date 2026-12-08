@@ -13,6 +13,7 @@ export * from './request/index.js';
 export * from './resolve/index.js';
 export * from './sessions/one-time-token-store.js';
 export * from './sessions/session-store.js';
+export * from './shutdown/periodic.js';
 export * from './shutdown/shutdown-registry.js';
 export * from './tenancy/index.js';
 export * from './tokens/token-failures.js';
