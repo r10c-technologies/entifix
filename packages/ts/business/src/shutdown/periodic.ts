@@ -15,7 +15,7 @@ import {
  */
 export type PeriodicStart = 'boot' | 'blocking-boot' | 'after-interval';
 
-export interface Periodic {
+export interface Periodic<R = never> {
   /** The shutdown hook's name: what a drain logs when it stops this daemon. */
   readonly name: string;
   readonly every: Duration.Input;
@@ -24,9 +24,10 @@ export interface Periodic {
   /**
    * One pass. It cannot fail: a failing pass would end the daemon, and what
    * a failure means — a log line, a metric — is the caller's to decide at the
-   * fork site, so the caller folds it before handing the pass over.
+   * fork site, so the caller folds it before handing the pass over. What it
+   * requires, the daemon is given from the caller's context at start.
    */
-  readonly pass: Effect.Effect<void>;
+  readonly pass: Effect.Effect<void, never, R>;
   /**
    * Run one more pass after the daemon is stopped, on the way out — for work a
    * pass flushes, which would otherwise wait a whole interval in the next
@@ -43,10 +44,14 @@ export interface Periodic {
  * to fork its own, and four shapes of "when does the first pass run" and "what
  * stops it" had grown between them.
  */
-export const startPeriodic = (periodic: Periodic) =>
+export const startPeriodic = <R = never>(periodic: Periodic<R>) =>
   Effect.gen(function* () {
     const shutdown = yield* ShutdownRegistryTag;
-    const { pass, every } = periodic;
+    // Captured now, so the daemon and the final pass run with the caller's
+    // services even once the scope that started them has closed.
+    const context = yield* Effect.context<R>();
+    const pass = periodic.pass.pipe(Effect.provideContext(context));
+    const { every } = periodic;
     if (periodic.first === 'blocking-boot') yield* pass;
 
     const loop =

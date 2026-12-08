@@ -1,4 +1,4 @@
-import { Effect } from 'effect';
+import { Context, Effect } from 'effect';
 import { TestClock } from 'effect/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -71,5 +71,30 @@ describe('startPeriodic', () => {
       'draining',
       'pass',
     ]);
+  });
+
+  it("gives the pass the caller's services, after the caller has returned", async () => {
+    class Tally extends Context.Service<Tally, string[]>()('Tally') {}
+    const { registry } = makeShutdownRegistry();
+    const tally: string[] = [];
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* startPeriodic({
+          name: 'sweep',
+          every: '1 minute',
+          first: 'after-interval',
+          phase: 'flush',
+          pass: Effect.flatMap(Effect.service(Tally), seen =>
+            Effect.sync(() => seen.push('pass')),
+          ),
+        }).pipe(Effect.provideService(Tally, tally));
+        yield* TestClock.adjust('2 minutes');
+        yield* registry.drain;
+      }).pipe(
+        Effect.provideService(ShutdownRegistryTag, registry),
+        Effect.provide(TestClock.layer()),
+      ),
+    );
+    expect(tally).toEqual(['pass', 'pass']);
   });
 });

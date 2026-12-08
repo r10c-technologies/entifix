@@ -1,7 +1,7 @@
 import {
   makeStaticPolicyDecision,
-  type Permission,
   makeStaticServiceCrossingPolicy,
+  type Permission,
   PolicyDecisionTag,
   ServiceCrossingPolicyTag,
 } from '@entifix/authz';
@@ -51,6 +51,7 @@ import {
   it,
 } from 'vitest';
 
+import { PrincipalGrantsTag } from '../auth/require-principal.js';
 import {
   CROSSING_TOKEN_HEADER,
   ORGANIZATION_HEADER,
@@ -60,7 +61,6 @@ import {
   type RunningTestService,
   serveTestService,
 } from '../serve-test-service.js';
-import { PrincipalGrantsTag } from '../auth/require-principal.js';
 import { endpointsOf, type ServedRequirements } from './build-api.js';
 import { entityApi } from './entity-api.js';
 
