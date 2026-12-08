@@ -33,7 +33,25 @@ describe('truncateIp', () => {
     expect(truncateIp('2001:db8:85a3:1:2:3:4:5')).toBe('2001:db8:85a3:1::');
   });
 
+  it('expands a compressed v6 address before cutting it', () => {
+    // Read as written, `2001:db8::1` kept its host: `2001:db8::1::`.
+    expect(truncateIp('2001:db8::1')).toBe('2001:db8:0:0::');
+    expect(truncateIp('::1')).toBe('0:0:0:0::');
+    expect(truncateIp('fe80::1:2:3:4')).toBe('fe80:0:0:0::');
+  });
+
+  it('reduces a v4 address written as v6 as the v4 address it is', () => {
+    // What a dual-stack socket reports; read as v6 it kept every octet.
+    expect(truncateIp('::ffff:203.0.113.42')).toBe('203.0.113.0');
+    expect(truncateIp('::FFFF:127.0.0.1')).toBe('127.0.0.0');
+  });
+
   it('ignores anything that is not an address', () => {
+    expect(truncateIp('1:2:3')).toBeUndefined();
+    expect(truncateIp('1::2::3')).toBeUndefined();
+    expect(truncateIp('1:2:3:4:5:6:7:8:9')).toBeUndefined();
+    expect(truncateIp('gggg::1')).toBeUndefined();
+    expect(truncateIp('1.2.3.x')).toBeUndefined();
     expect(truncateIp(undefined)).toBeUndefined();
     expect(truncateIp('')).toBeUndefined();
     expect(truncateIp('not-an-ip')).toBeUndefined();
