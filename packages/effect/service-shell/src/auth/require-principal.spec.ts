@@ -73,7 +73,7 @@ describe('PrincipalGrantsTag', () => {
   const STAFF: readonly Permission[] = ['catalog:*:write'];
 
   it('resolves the grants of a verified principal once, onto the principal', async () => {
-    const seen: string[] = [];
+    const seen: RequestPrincipal['userId'][] = [];
     const principal = await Effect.runPromise(
       resolveRequestPrincipal.pipe(
         Effect.provideService(
@@ -97,7 +97,7 @@ describe('PrincipalGrantsTag', () => {
   });
 
   it('asks nothing for a request with no verified principal', async () => {
-    const seen: string[] = [];
+    const seen: RequestPrincipal['userId'][] = [];
     const principal = await Effect.runPromise(
       resolveRequestPrincipal.pipe(
         Effect.provideService(
