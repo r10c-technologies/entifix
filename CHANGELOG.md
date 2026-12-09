@@ -1,3 +1,13 @@
+## 0.24.4 (2026-12-09)
+
+### 🩹 Fixes
+
+- **next-shell:** reduce a v4 address written as v6, and a compressed v6, to their prefix ([#383](https://github.com/r10c-technologies/entifix/pull/383))
+
+### ❤️ Thank You
+
+- Herber Colop @Herber230
+
 ## 0.24.3 (2026-12-08)
 
 ### 🚀 Features
