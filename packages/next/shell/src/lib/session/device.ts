@@ -19,19 +19,46 @@ const mintDeviceId = (): string => {
     .replace(/=+$/, '');
 };
 
+/** The /24 of a dotted v4 address, or `undefined` when it is not one. */
+const truncateV4 = (ip: string): string | undefined => {
+  const octets = ip.split('.');
+  return octets.length === 4 && octets.every(octet => /^\d{1,3}$/.test(octet))
+    ? `${octets.slice(0, 3).join('.')}.0`
+    : undefined;
+};
+
 /**
- * Reduce a client IP to its /24 (or the v6 prefix).
+ * The first four groups of a v6 address, its /64, or `undefined` when it is
+ * not one. A `::` is expanded first: `2001:db8::1` has its host in the second
+ * half, and taking the first four groups as written would keep it.
+ */
+const truncateV6 = (ip: string): string | undefined => {
+  const halves = ip.split('::');
+  if (halves.length > 2) return undefined;
+  const groupsOf = (half: string | undefined) =>
+    half === undefined || half === '' ? [] : half.split(':');
+  const head = groupsOf(halves[0]);
+  const tail = groupsOf(halves[1]);
+  const missing = 8 - head.length - tail.length;
+  if (halves.length === 1 ? missing !== 0 : missing < 1) return undefined;
+  const groups = [...head, ...Array<string>(missing).fill('0'), ...tail];
+  if (!groups.every(group => /^[\da-f]{1,4}$/i.test(group))) return undefined;
+  return `${groups.slice(0, 4).join(':')}::`;
+};
+
+/**
+ * Reduce a client IP to its /24 (or the v6 /64).
  *
  * Enough to notice "this sign-in came from somewhere else", without keeping a
- * precise location against every session.
+ * precise location against every session. A v4 address written as v6
+ * (`::ffff:203.0.113.42`, what a dual-stack socket reports) is a v4 address,
+ * and is reduced as one: read as v6 it kept every octet.
  */
 export const truncateIp = (ip: string | undefined): string | undefined => {
   if (ip === undefined || ip === '') return undefined;
-  if (ip.includes(':')) {
-    return `${ip.split(':').slice(0, 4).join(':')}::`;
-  }
-  const octets = ip.split('.');
-  return octets.length === 4 ? `${octets.slice(0, 3).join('.')}.0` : undefined;
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip);
+  if (mapped !== null) return truncateV4(mapped[1] as string);
+  return ip.includes(':') ? truncateV6(ip) : truncateV4(ip);
 };
 
 /**
