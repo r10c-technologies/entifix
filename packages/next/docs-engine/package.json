@@ -78,7 +78,7 @@
     "@testing-library/user-event": "^14.6.13",
     "@types/hast": "^3.0.4",
     "@types/mdast": "^4.0.4",
-    "fumadocs-ui": "16.17.10",
+    "fumadocs-ui": "17.0.2",
     "i18next": "27.1.1",
     "mdast-util-directive": "^3.1.0",
     "next": "16.4.6",
@@ -87,7 +87,7 @@
     "react-i18next": "18.0.1"
   },
   "peerDependencies": {
-    "fumadocs-ui": "16.17.10",
+    "fumadocs-ui": "17.0.2",
     "next": ">=16 <17",
     "react": ">=19 <20",
     "react-dom": ">=19 <20"
