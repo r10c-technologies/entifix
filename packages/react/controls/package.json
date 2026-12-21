@@ -58,7 +58,7 @@
     "@entifix/style": "workspace:*",
     "@storybook/addon-a11y": "^10.6.8",
     "@storybook/addon-docs": "^10.6.8",
-    "@storybook/addon-themes": "^10.6.8",
+    "@storybook/addon-themes": "^11.0.7",
     "@storybook/addon-vitest": "^10.6.8",
     "@storybook/react-vite": "^10.6.8",
     "effect": "4.0.7",
