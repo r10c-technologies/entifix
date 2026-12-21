@@ -62,7 +62,7 @@
     "@entifix/docs": "workspace:*",
     "@entifix/react-controls": "workspace:*",
     "@entifix/style": "workspace:*",
-    "fumadocs-core": "16.17.10",
+    "fumadocs-core": "17.0.2",
     "hast-util-to-jsx-runtime": "^2.3.6",
     "remark-directive": "^4.0.0",
     "remark-parse": "^11.0.0",
