@@ -60,12 +60,12 @@
     "@entifix/business": "workspace:*",
     "@entifix/core": "workspace:*",
     "@swc/helpers": "0.5.23",
-    "amqplib": "2.3.1"
+    "amqplib": "2.4.4"
   },
   "devDependencies": {
     "@entifix/testing-unit": "workspace:*",
     "@entifix/transactions": "workspace:*",
-    "@types/amqplib": "0.10.8",
+    "@types/amqplib": "2.2.1",
     "effect": "4.0.7"
   },
   "peerDependencies": {
