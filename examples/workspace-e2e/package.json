@@ -15,10 +15,10 @@
     }
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.14.0",
+    "@axe-core/playwright": "4.14.1",
     "@entifix/testing-e2e": "workspace:*",
     "@nx/devkit": "24.0.3",
     "@nx/playwright": "24.0.3",
-    "@playwright/test": "1.65.1"
+    "@playwright/test": "1.66.1"
   }
 }
